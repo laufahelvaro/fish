@@ -1,0 +1,3108 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>Fish It! 3D — Ultimate Edition</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Three.js r128 -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- Firebase Compat SDK (Realtime Database untuk Mabar Server Publik & Akun) -->
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+  <!-- Modern Sans-Serif Fonts -->
+  <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@500;600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    * {
+      -webkit-tap-highlight-color: transparent;
+      user-select: none;
+      -webkit-user-select: none;
+      box-sizing: border-box;
+    }
+
+    input, textarea, select {
+      user-select: text !important;
+      -webkit-user-select: text !important;
+      touch-action: auto !important;
+      pointer-events: auto !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100dvh;
+      overflow: hidden;
+      background: #020617;
+      font-family: 'Plus Jakarta Sans', sans-serif;
+      touch-action: none;
+    }
+
+    .font-display { font-family: 'Outfit', sans-serif; }
+
+    #canvas3d {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+      z-index: 1;
+    }
+
+    #lightningOverlay {
+      position: fixed;
+      inset: 0;
+      background: radial-gradient(circle at 50% 20%, rgba(224, 242, 254, 0.85), rgba(148, 163, 184, 0.25));
+      opacity: 0;
+      pointer-events: none;
+      z-index: 5;
+      transition: opacity 0.08s ease-out;
+    }
+
+    .hud-layer {
+      position: fixed;
+      inset: 0;
+      z-index: 10;
+      pointer-events: none;
+    }
+
+    .interactive { pointer-events: auto; }
+
+    .glass {
+      background: rgba(15, 23, 42, 0.58);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      box-shadow: 0 8px 32px rgba(0, 0, 0, 0.3);
+    }
+
+    .glass-dark {
+      background: rgba(8, 12, 24, 0.86);
+      backdrop-filter: blur(20px);
+      -webkit-backdrop-filter: blur(20px);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .btn-press { transition: transform 0.1s ease, filter 0.15s ease; }
+    .btn-press:active:not(:disabled) { transform: scale(0.94); }
+
+    @keyframes popIn {
+      0% { transform: scale(0.92); opacity: 0; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-pop { animation: popIn 0.22s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
+
+    @keyframes shimmer {
+      0% { background-position: -200% center; }
+      100% { background-position: 200% center; }
+    }
+    .shimmer-bg {
+      background-size: 200% auto;
+      animation: shimmer 2.4s linear infinite;
+    }
+
+    .custom-scroll::-webkit-scrollbar { width: 4px; }
+    .custom-scroll::-webkit-scrollbar-track { background: transparent; }
+    .custom-scroll::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.2); border-radius: 9999px; }
+
+    input[type="range"] {
+      accent-color: #38bdf8;
+    }
+  </style>
+</head>
+<body class="text-slate-100">
+
+  <!-- ==================== 3D CANVAS & LIGHTNING FLASH ==================== -->
+  <canvas id="canvas3d"></canvas>
+  <div id="lightningOverlay"></div>
+
+  <!-- ==================== HUD OVERLAY ==================== -->
+  <div id="hudLayer" class="hud-layer flex flex-col justify-between p-2.5 sm:p-4">
+
+    <!-- TOP BAR -->
+    <div class="flex items-start justify-between gap-2">
+      <!-- Kiri: Saldo, Level, Pulau, Cuaca & Buff Aktif -->
+      <div class="flex flex-col gap-1.5 max-w-[58%]">
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div class="interactive glass flex items-center gap-1.5 px-2.5 py-1 rounded-2xl">
+            <svg class="w-4 h-4 text-amber-400 shrink-0" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="12" r="10" fill-opacity="0.2" stroke="currentColor" stroke-width="2"/><path d="M12 7v10M9.5 9.5C9.5 8.4 10.6 7.5 12 7.5s2.5.9 2.5 2-1.1 1.8-2.5 2-2.5.9-2.5 2 1.1 2 2.5 2 2.5-.9 2.5-2" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" fill="none"/></svg>
+            <span id="coinText" class="font-display font-bold text-amber-300 text-xs sm:text-sm">0</span>
+          </div>
+          <div class="interactive glass flex items-center gap-1 px-2.5 py-1 rounded-2xl">
+            <svg class="w-3.5 h-3.5 text-fuchsia-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 3h12l4 6-10 12L2 9l4-6z" fill="currentColor" fill-opacity="0.2"/></svg>
+            <span id="stoneText" class="font-display font-bold text-fuchsia-300 text-xs sm:text-sm">0</span>
+          </div>
+          <div class="glass flex items-center gap-1 px-2.5 py-1 rounded-2xl">
+            <span id="levelText" class="font-display font-bold text-sky-300 text-xs">Lv. 1</span>
+          </div>
+        </div>
+
+        <div class="flex items-center gap-1.5 flex-wrap">
+          <div id="islandBadge" class="glass px-2.5 py-1 rounded-full text-[11px] font-semibold text-sky-200 flex items-center gap-1">
+            <svg class="w-3 h-3 text-sky-400 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 21s-6-5.33-6-10a6 6 0 1112 0c0 4.67-6 10-6 10z"/><circle cx="12" cy="11" r="2"/></svg>
+            <span>Fisherman Island</span>
+          </div>
+          <div id="weatherBadge" class="glass px-2.5 py-1 rounded-full text-[11px] font-semibold text-emerald-200 flex items-center gap-1.5">
+            <span id="weatherDot" class="w-2 h-2 rounded-full bg-amber-300"></span>
+            <span id="weatherText">Cerah (1x)</span>
+          </div>
+          <button id="mpStatusBadge" data-modal="mabar" class="interactive glass btn-press px-2.5 py-1 rounded-full text-[11px] font-semibold text-slate-300 flex items-center gap-1.5">
+            <span id="mpStatusDot" class="w-2 h-2 rounded-full bg-slate-400"></span>
+            <span id="mpStatusText">Offline / Solo</span>
+          </button>
+          <div id="cloudSaveBadge" class="hidden glass px-2.5 py-1 rounded-full text-[10px] font-semibold text-emerald-300 items-center gap-1">
+            <span class="w-1.5 h-1.5 rounded-full bg-emerald-400"></span>
+            <span>Cloud Tersimpan</span>
+          </div>
+        </div>
+
+        <div id="activeBuffs" class="flex items-center gap-1 flex-wrap"></div>
+      </div>
+
+      <!-- Kanan: Audio, Auto-Fish, Menu Grid -->
+      <div class="flex flex-col items-end gap-1.5">
+        <div class="flex items-center gap-1.5">
+          <button id="btnAutoFish" class="interactive glass btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 flex items-center gap-1">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2v4m0 12v4M4.93 4.93l2.83 2.83m8.48 8.48l2.83 2.83M2 12h4m12 0h4M4.93 19.07l2.83-2.83m8.48-8.48l2.83-2.83"/></svg>
+            <span id="autoFishLabel">Auto: OFF</span>
+          </button>
+          <button data-modal="audio" class="interactive glass btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-slate-200 flex items-center gap-1" aria-label="Pengaturan Audio">
+            <svg class="w-3.5 h-3.5 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+            <span class="hidden sm:inline">Audio</span>
+          </button>
+          <button data-modal="codes" class="interactive glass btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-amber-300 flex items-center gap-1" aria-label="Kode Redeem">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="8" width="18" height="13" rx="2"/><path d="M12 8v13M3 12h18M12 8c-2-3-6-3-6 0s4 0 6 0zm0 0c2-3 6-3 6 0s-4 0-6 0z"/></svg>
+            <span class="hidden sm:inline">Kode</span>
+          </button>
+          <button data-modal="mabar" class="interactive glass btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-emerald-300 flex items-center gap-1 border-emerald-400/30" aria-label="Mabar Server Publik">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 21v-2a4 4 0 00-4-4H5a4 4 0 00-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 00-3-3.87M16 3.13a4 4 0 010 7.75"/></svg>
+            <span>Mabar</span>
+          </button>
+          <button id="btnAccountHud" data-modal="account" class="interactive glass btn-press px-2.5 py-1.5 rounded-xl text-[11px] font-semibold text-sky-300 flex items-center gap-1 border-sky-400/30" aria-label="Akun & Cloud Save">
+            <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 21v-2a4 4 0 00-4-4H8a4 4 0 00-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+            <span id="hudAccountLabel">Akun</span>
+          </button>
+        </div>
+
+        <div class="glass p-1 rounded-2xl flex items-center gap-0.5 sm:gap-1">
+          <button data-modal="inventory" class="interactive btn-press relative w-10 h-10 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-slate-200">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 7h12l1 13H5L6 7z"/><path d="M9 7V5a3 3 0 016 0v2"/></svg>
+            <span class="text-[9px] font-medium">Tas</span>
+            <span id="invCountBadge" class="hidden absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[9px] font-bold flex items-center justify-center">0</span>
+          </button>
+          <button data-modal="shop" class="interactive btn-press w-10 h-10 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-slate-200">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 002 1.61h9.72a2 2 0 002-1.61L23 6H6"/></svg>
+            <span class="text-[9px] font-medium">Toko</span>
+          </button>
+          <button data-modal="enchant" class="interactive btn-press w-10 h-10 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-slate-200">
+            <svg class="w-4 h-4 text-fuchsia-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3l1.9 5.8L20 11l-6.1 2.2L12 19l-1.9-5.8L4 11l6.1-2.2L12 3z"/></svg>
+            <span class="text-[9px] font-medium">Enchant</span>
+          </button>
+          <button data-modal="quests" class="interactive btn-press relative w-10 h-10 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-slate-200">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2"/><rect x="9" y="3" width="6" height="4" rx="1"/><path d="M9 12h6M9 16h4"/></svg>
+            <span class="text-[9px] font-medium">Misi</span>
+            <span id="questReadyDot" class="hidden absolute top-1 right-1 w-2 h-2 rounded-full bg-emerald-400"></span>
+          </button>
+          <button data-modal="map" class="interactive btn-press w-10 h-10 rounded-xl hover:bg-white/10 flex flex-col items-center justify-center gap-0.5 text-slate-200">
+            <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>
+            <span class="text-[9px] font-medium">Pulau</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- CENTER ALERTS & REEL MINIGAME -->
+    <div class="relative flex-1 flex flex-col items-center justify-center pointer-events-none">
+      <div id="bossBanner" class="hidden mb-3 px-5 py-2.5 rounded-2xl bg-gradient-to-r from-rose-700/90 via-red-600/90 to-orange-600/90 backdrop-blur-md border border-amber-300/60 shadow-[0_0_35px_rgba(225,29,72,0.75)] text-center animate-pulse">
+        <p class="font-display font-bold text-[11px] tracking-widest uppercase text-amber-200">Peringatan Boss Laut</p>
+        <p id="bossBannerName" class="font-display font-bold text-base text-white">Ancient Megalodon</p>
+      </div>
+
+      <div id="biteIndicator" class="hidden flex flex-col items-center">
+        <div class="w-16 h-16 rounded-full bg-rose-500/90 backdrop-blur-md border-2 border-white shadow-[0_0_30px_rgba(244,63,94,0.9)] flex items-center justify-center font-display font-extrabold text-3xl text-white animate-bounce">
+          !
+        </div>
+        <span class="mt-1.5 px-3.5 py-0.5 rounded-full bg-rose-600/90 text-white font-display text-xs font-bold tracking-wider uppercase shadow">Tarik Kail</span>
+      </div>
+
+      <div id="reelBox" class="hidden w-[88%] max-w-xs glass-dark rounded-2xl p-3.5 shadow-2xl">
+        <div class="flex items-center justify-between text-[11px] font-semibold mb-1.5">
+          <span class="text-sky-300">Tahan layar / Spasi untuk tarik</span>
+          <span id="reelPct" class="font-display font-bold text-emerald-300">28%</span>
+        </div>
+        <div class="relative w-full h-7 bg-slate-900/90 rounded-full border border-white/15 overflow-hidden">
+          <div id="reelZone" class="absolute top-0 bottom-0 bg-emerald-400/35 border-x-2 border-emerald-400 rounded-full" style="left: 37%; width: 26%;"></div>
+          <div id="reelFishMarker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-5 h-5 rounded-full bg-amber-300 border-2 border-white shadow-[0_0_12px_rgba(251,191,36,0.9)]" style="left: 50%;"></div>
+        </div>
+        <div class="w-full h-2 bg-slate-800 rounded-full overflow-hidden mt-2.5">
+          <div id="reelProgress" class="h-full bg-gradient-to-r from-sky-400 to-emerald-400 transition-all duration-75" style="width: 28%;"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- CHAT PUBLIK -->
+    <div id="chatWidget" class="hidden interactive self-start mb-2 w-[72%] max-w-[280px] flex flex-col gap-1">
+      <button id="btnToggleChat" class="self-start glass btn-press px-2.5 py-1 rounded-xl text-[11px] font-semibold text-sky-200 flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg>
+        <span id="chatToggleText">Chat Publik</span>
+      </button>
+      <div id="chatPanel" class="glass-dark rounded-2xl p-2 flex flex-col gap-1.5">
+        <div id="chatMessages" class="max-h-28 overflow-y-auto custom-scroll space-y-1 text-[11px] leading-snug pr-1">
+          <p class="text-slate-400 italic">Terhubung ke chat server...</p>
+        </div>
+        <form id="chatForm" class="flex gap-1">
+          <input id="chatInput" type="text" maxlength="90" placeholder="Ketik pesan..." class="flex-1 min-w-0 bg-slate-900/90 border border-white/15 rounded-xl px-2.5 py-1 text-[11px] text-white outline-none focus:border-sky-400">
+          <button type="submit" class="px-2.5 py-1 rounded-xl bg-sky-500 text-white font-bold text-[11px]">Kirim</button>
+        </form>
+      </div>
+    </div>
+
+    <!-- BOTTOM CONTROLS -->
+    <div class="flex items-end justify-between gap-2 pb-1">
+      <div id="joystickBase" class="interactive relative w-28 h-28 rounded-full bg-slate-900/35 backdrop-blur-md border border-white/20 flex items-center justify-center shadow-lg">
+        <div id="joystickKnob" class="w-11 h-11 rounded-full bg-white/85 border-2 border-sky-400 shadow-md pointer-events-none"></div>
+      </div>
+
+      <div class="hidden sm:flex flex-col items-center glass px-4 py-2 rounded-2xl text-[11px] text-slate-300">
+        <span id="hudRodInfo" class="font-display font-semibold text-white">Pancing Bambu</span>
+        <span class="text-[10px] text-slate-400">Geser layar putar kamera • WASD Jalan • Spasi Mancing</span>
+      </div>
+
+      <div class="flex flex-col items-end gap-2.5">
+        <button id="btnBoat" class="interactive glass btn-press px-4 py-2 rounded-2xl text-xs font-semibold text-amber-200 flex items-center gap-2 border-amber-400/30">
+          <svg class="w-4 h-4 text-amber-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 20c2 0 3-1 5-1s3 1 5 1 3-1 5-1 3 1 5 1"/><path d="M4 17l2-7h12l2 7"/><path d="M9 10V6h6v4"/></svg>
+          <span id="btnBoatText">Naik Kapal</span>
+        </button>
+
+        <button id="btnCast" class="interactive btn-press w-24 h-24 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 text-white font-display font-bold text-sm shadow-[0_10px_28px_rgba(14,165,233,0.45)] border-2 border-white/35 flex flex-col items-center justify-center gap-1">
+          <svg class="w-6 h-6" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M18 4a3 3 0 00-3 3v8a4 4 0 01-8 0v-1"/><polyline points="5 16 7 14 9 16"/><circle cx="18" cy="4" r="1" fill="currentColor"/></svg>
+          <span id="btnCastText">Lempar</span>
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ==================== MAIN MODAL ==================== -->
+  <div id="mainModal" class="hidden fixed inset-0 z-40 bg-slate-950/70 backdrop-blur-sm flex items-center justify-center p-3">
+    <div class="animate-pop glass-dark w-full max-w-md max-h-[85dvh] rounded-3xl flex flex-col overflow-hidden">
+      <div class="shrink-0 px-5 py-3.5 border-b border-white/10 flex items-center justify-between">
+        <h2 id="modalTitle" class="font-display font-bold text-lg text-white">Menu</h2>
+        <button id="closeMainModal" class="w-8 h-8 rounded-xl bg-white/10 hover:bg-white/20 text-white flex items-center justify-center">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+        </button>
+      </div>
+      <div id="modalSubBar" class="hidden shrink-0 px-3 py-2 border-b border-white/10 flex gap-1.5 overflow-x-auto"></div>
+      <div id="modalBody" class="flex-1 overflow-y-auto custom-scroll p-4 space-y-2.5"></div>
+    </div>
+  </div>
+
+  <!-- ==================== CATCH SHOWCASE MODAL ==================== -->
+  <div id="catchModal" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-md flex items-center justify-center p-4">
+    <div id="catchCard" class="animate-pop glass-dark w-full max-w-xs rounded-3xl p-6 text-center relative overflow-hidden">
+      <div id="catchGlow" class="pointer-events-none absolute -top-16 left-1/2 -translate-x-1/2 w-56 h-56 rounded-full blur-3xl opacity-50 bg-sky-400"></div>
+      <div class="relative z-10">
+        <div class="flex items-center justify-center gap-1.5 mb-3 flex-wrap">
+          <span id="catchBossTag" class="hidden px-2.5 py-0.5 rounded-full bg-rose-600 text-white font-display font-bold text-[10px] tracking-wider uppercase">Boss Fish</span>
+          <span id="catchNewTag" class="hidden px-2.5 py-0.5 rounded-full bg-amber-400 text-slate-950 font-display font-bold text-[10px] tracking-wider uppercase">Baru</span>
+          <span id="catchRarityTag" class="px-3 py-0.5 rounded-full font-display font-bold text-xs uppercase">Common</span>
+        </div>
+
+        <div class="w-20 h-20 mx-auto my-2 rounded-2xl bg-white/5 border border-white/10 flex items-center justify-center shadow-inner">
+          <svg id="catchFishIcon" class="w-12 h-12 text-sky-300" viewBox="0 0 24 24" fill="currentColor"><path d="M12 6c-4 0-7.5 2.5-9.5 6 2 3.5 5.5 6 9.5 6 3.5 0 6.5-1.8 8.5-4.5L23 16V8l-2.5 2.5C18.5 7.8 15.5 6 12 6zm-4 7a1.5 1.5 0 110-3 1.5 1.5 0 010 3z"/></svg>
+        </div>
+
+        <h3 id="catchTitle" class="font-display font-bold text-xl text-white mt-2">Ikan Teri</h3>
+
+        <div id="catchMutWrap" class="hidden mt-1.5">
+          <span id="catchMutTag" class="shimmer-bg inline-block px-3 py-0.5 rounded-full text-[11px] font-bold text-slate-950">Golden (2.5x)</span>
+        </div>
+
+        <div class="mt-4 grid grid-cols-2 gap-2.5 bg-white/5 rounded-2xl p-3 border border-white/10">
+          <div>
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Berat</p>
+            <p id="catchWeight" class="font-display font-bold text-sm text-sky-300">1.5 kg</p>
+          </div>
+          <div>
+            <p class="text-[10px] text-slate-400 uppercase font-semibold">Nilai</p>
+            <p id="catchValue" class="font-display font-bold text-sm text-amber-300">40 Koin</p>
+          </div>
+        </div>
+        <p id="catchBonusStone" class="hidden mt-2.5 text-xs font-semibold text-fuchsia-300">+2 Batu Enchant</p>
+
+        <button id="closeCatchModal" class="btn-press mt-5 w-full py-3 rounded-2xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-display font-bold text-sm shadow-lg">
+          Simpan ke Tas
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ==================== TOAST ==================== -->
+  <div id="toast" class="pointer-events-none fixed top-20 left-1/2 -translate-x-1/2 z-50 opacity-0 -translate-y-2 transition-all duration-200 glass-dark text-white text-xs font-semibold px-4 py-2 rounded-full whitespace-nowrap">
+    Notifikasi
+  </div>
+
+  <script>
+    /**************************************************************************
+     * 0. KONFIGURASI FIREBASE REALTIME DATABASE
+     **************************************************************************/
+    const FIREBASE_CONFIG = {
+      apiKey: "",
+      authDomain: "",
+      databaseURL: "https://mancing-c2621-default-rtdb.asia-southeast1.firebasedatabase.app",
+      projectId: "",
+      storageBucket: "",
+      messagingSenderId: "",
+      appId: ""
+    };
+
+    const MAX_PLAYERS_PER_SERVER = 20;
+
+    const PUBLIC_SERVERS = [
+      { id: 'server1', name: 'Server 1 — Nusantara', short: 'S1 Nusantara', desc: 'Server utama pemain Indonesia' },
+      { id: 'server2', name: 'Server 2 — Samudra',   short: 'S2 Samudra',   desc: 'Server santai & berburu Boss' },
+      { id: 'server3', name: 'Server 3 — Global',    short: 'S3 Global',    desc: 'Server terbuka lintas wilayah' },
+      { id: 'server4', name: 'Server 4 — Abyssal',   short: 'S4 Abyssal',   desc: 'Komunitas pemburu laut dalam' },
+      { id: 'server5', name: 'Server 5 — Celestial', short: 'S5 Celestial', desc: 'Server ekspedisi pulau tertinggi' }
+    ];
+
+    function normalizeServerId(id) {
+      if (!id) return 'server1';
+      if (id === 'nusantara') return 'server1';
+      if (id === 'samudra') return 'server2';
+      if (id === 'global') return 'server3';
+      return id;
+    }
+
+    function isPrivateServerId(id) {
+      return typeof id === 'string' && id.startsWith('private_');
+    }
+
+    function getPrivateCodeFromId(id) {
+      return isPrivateServerId(id) ? id.slice(8).toUpperCase() : '';
+    }
+
+    function getServerDisplayName(id) {
+      if (isPrivateServerId(id)) return `Private: ${getPrivateCodeFromId(id)}`;
+      const srv = PUBLIC_SERVERS.find(s => s.id === id);
+      return srv ? srv.name : 'Server 1 — Nusantara';
+    }
+
+    function getServerShortName(id) {
+      if (isPrivateServerId(id)) return `Private: ${getPrivateCodeFromId(id)}`;
+      const srv = PUBLIC_SERVERS.find(s => s.id === id);
+      return srv ? srv.short : 'S1 Nusantara';
+    }
+
+    /**************************************************************************
+     * 1. MASTER DATA GAME
+     **************************************************************************/
+    const SAVE_KEY = 'fish_it_3d_ultimate_v1';
+
+    const RARITIES = {
+      Common:    { label: 'Common',    bg: 'bg-slate-600 text-white',       hex: 0x94a3b8, glow: '#94a3b8', weight: 46,  diff: 1.0, xp: 10 },
+      Uncommon:  { label: 'Uncommon',  bg: 'bg-emerald-500 text-slate-950', hex: 0x34d399, glow: '#34d399', weight: 28,  diff: 1.2, xp: 20 },
+      Rare:      { label: 'Rare',      bg: 'bg-sky-400 text-slate-950',     hex: 0x38bdf8, glow: '#38bdf8', weight: 14,  diff: 1.5, xp: 40 },
+      Epic:      { label: 'Epic',      bg: 'bg-purple-500 text-white',      hex: 0xc084fc, glow: '#c084fc', weight: 7,   diff: 1.8, xp: 80 },
+      Legendary: { label: 'Legendary', bg: 'bg-amber-400 text-slate-950',   hex: 0xfacc15, glow: '#facc15', weight: 3.2, diff: 2.1, xp: 160 },
+      Mythic:    { label: 'Mythic',    bg: 'bg-rose-500 text-white',        hex: 0xf43f5e, glow: '#f43f5e', weight: 1.2, diff: 2.5, xp: 350 },
+      Secret:    { label: 'Secret',    bg: 'bg-gradient-to-r from-teal-300 via-cyan-300 to-indigo-400 text-slate-950', hex: 0x2dd4bf, glow: '#2dd4bf', weight: 0.6, diff: 2.9, xp: 800 },
+      Boss:      { label: 'Boss',      bg: 'bg-gradient-to-r from-rose-600 via-amber-500 to-red-600 text-white',       hex: 0xff2a55, glow: '#ff2a55', weight: 0.0, diff: 3.2, xp: 1500 }
+    };
+
+    const MUTATIONS = [
+      { id: 'Shiny',     name: 'Shiny',     mult: 1.6, chance: 0.12, style: 'background-image: linear-gradient(90deg,#e2e8f0,#ffffff,#bae6fd,#e2e8f0);' },
+      { id: 'Golden',    name: 'Golden',    mult: 2.5, chance: 0.07, style: 'background-image: linear-gradient(90deg,#f59e0b,#fef08a,#f59e0b);' },
+      { id: 'Neon',      name: 'Neon',      mult: 3.2, chance: 0.045,style: 'background-image: linear-gradient(90deg,#34d399,#38bdf8,#c084fc,#34d399);' },
+      { id: 'Frozen',    name: 'Frozen',    mult: 3.6, chance: 0.035,style: 'background-image: linear-gradient(90deg,#bae6fd,#38bdf8,#e0f2fe);' },
+      { id: 'Molten',    name: 'Molten',    mult: 4.0, chance: 0.028,style: 'background-image: linear-gradient(90deg,#ef4444,#f97316,#facc15);' },
+      { id: 'Abyssal',   name: 'Abyssal',   mult: 4.8, chance: 0.022,style: 'background-image: linear-gradient(90deg,#6366f1,#a855f7,#38bdf8);' },
+      { id: 'Celestial', name: 'Celestial', mult: 6.0, chance: 0.015,style: 'background-image: linear-gradient(90deg,#fef08a,#ffffff,#c084fc,#fef08a);' },
+      { id: 'Void',      name: 'Void',      mult: 8.0, chance: 0.008,style: 'background-image: linear-gradient(90deg,#312e81,#c026d3,#0f172a,#c026d3); color:#fff;' }
+    ];
+
+    const RODS = [
+      { id: 'bamboo',    name: 'Joran Bambu',           price: 0,      luck: 1.0,  control: 26, speed: 1.0,  maxKg: 30,    color: 0xb45309, desc: 'Joran ringan klasik untuk pemula.' },
+      { id: 'oak',       name: 'Joran Kayu Ek',         price: 180,    luck: 1.3,  control: 28, speed: 1.1,  maxKg: 65,    color: 0x78350f, desc: 'Lebih kokoh untuk ikan pesisir.' },
+      { id: 'fiber',     name: 'Joran Fiberglass',      price: 480,    luck: 1.6,  control: 31, speed: 1.2,  maxKg: 120,   color: 0x0284c7, desc: 'Lentur dan stabil saat menarik.' },
+      { id: 'carbon',    name: 'Joran Karbon Pro',      price: 1200,   luck: 2.1,  control: 34, speed: 1.35, maxKg: 250,   color: 0x1e293b, desc: 'Serat karbon dengan akurasi tinggi.' },
+      { id: 'coral',     name: 'Joran Karang Mutiara',  price: 2600,   luck: 2.6,  control: 36, speed: 1.45, maxKg: 420,   color: 0xf43f5e, desc: 'Ditempa dari karang laut dalam.' },
+      { id: 'golden',    name: 'Joran Emas Kerajaan',   price: 5200,   luck: 3.3,  control: 39, speed: 1.6,  maxKg: 700,   color: 0xeab308, desc: 'Meningkatkan peluang mutasi emas.' },
+      { id: 'frost',     name: 'Joran Kristal Es',      price: 9500,   luck: 4.1,  control: 41, speed: 1.75, maxKg: 1100,  color: 0x38bdf8, desc: 'Membekukan perlawanan ikan besar.' },
+      { id: 'atlantis',  name: 'Trisula Atlantis',      price: 16500,  luck: 5.0,  control: 44, speed: 1.9,  maxKg: 1800,  color: 0x14b8a6, desc: 'Relik kuno penguasa samudra.' },
+      { id: 'abyssal',   name: 'Joran Jurang Abyss',    price: 28000,  luck: 6.2,  control: 46, speed: 2.1,  maxKg: 2600,  color: 0x7c3aed, desc: 'Menarik monster laut terdalam.' },
+      { id: 'magma',     name: 'Joran Inti Magma',      price: 46000,  luck: 7.5,  control: 48, speed: 2.3,  maxKg: 3800,  color: 0xea580c, desc: 'Panas vulkanik penakluk Leviathan.' },
+      { id: 'astral',    name: 'Joran Bintang Astral',  price: 78000,  luck: 9.2,  control: 51, speed: 2.55, maxKg: 5500,  color: 0xe879f9, desc: 'Ditenagai energi konstelasi.' },
+      { id: 'sovereign', name: 'Joran Sovereign Celestial', price: 140000, luck: 12.0, control: 55, speed: 2.9, maxKg: 9999, color: 0xfef08a, desc: 'Joran tertinggi para dewa laut.' }
+    ];
+
+    const BAITS = [
+      { id: 'none',      name: 'Tanpa Umpan',         price: 0,    pack: 0,  luck: 0,   boss: 0,   desc: 'Gratis tanpa bonus.' },
+      { id: 'worm',      name: 'Cacing Tanah',        price: 50,   pack: 12, luck: 0.5, boss: 0,   desc: '+0.5x Luck (isi 12).' },
+      { id: 'shrimp',    name: 'Udang Segar',         price: 150,  pack: 12, luck: 1.1, boss: 0,   desc: '+1.1x Luck (isi 12).' },
+      { id: 'squid',     name: 'Cumi-Cumi',           price: 380,  pack: 12, luck: 1.9, boss: 0.1, desc: '+1.9x Luck (isi 12).' },
+      { id: 'biolum',    name: 'Umpan Bioluminesen',  price: 850,  pack: 12, luck: 2.9, boss: 0.2, desc: '+2.9x Luck, bersinar di gelap (12).' },
+      { id: 'magmacore', name: 'Inti Magma',          price: 1700, pack: 12, luck: 4.0, boss: 0.35,desc: '+4.0x Luck & +35% Boss (12).' },
+      { id: 'icecryst',  name: 'Kristal Es',          price: 2800, pack: 12, luck: 5.2, boss: 0.5, desc: '+5.2x Luck & +50% Boss (12).' },
+      { id: 'starlight', name: 'Umpan Cahaya Bintang',price: 4500, pack: 12, luck: 6.8, boss: 0.7, desc: '+6.8x Luck & +70% Boss (12).' },
+      { id: 'truffle',   name: 'Truffle Emas',        price: 7200, pack: 12, luck: 8.5, boss: 0.9, desc: '+8.5x Luck & Mutasi tinggi (12).' },
+      { id: 'krakenink', name: 'Tinta Kraken',        price: 11000,pack: 12, luck: 10.5,boss: 1.4, desc: '+10.5x Luck & +140% Boss (12).' },
+      { id: 'nectar',    name: 'Nektar Dewa',         price: 18000,pack: 12, luck: 14.0,boss: 2.0, desc: '+14x Luck & 3x peluang Boss (12).' }
+    ];
+
+    const BOATS = [
+      { id: 'wooden',    name: 'Perahu Kayu',           price: 0,     speed: 14, luck: 0,   color: 0x7c2d12, desc: 'Perahu kayu sederhana untuk mulai berlayar.' },
+      { id: 'skiff',     name: 'Skiff Nelayan',         price: 600,   speed: 19, luck: 0.4, color: 0x475569, desc: 'Stabil di ombak dengan +0.4x Luck.' },
+      { id: 'speedboat', name: 'Speedboat Sport',       price: 2200,  speed: 26, luck: 0.9, color: 0x0284c7, desc: 'Cepat membelah laut (+0.9x Luck).' },
+      { id: 'yacht',     name: 'Yacht Mewah',           price: 8500,  speed: 33, luck: 1.8, color: 0xf8fafc, desc: 'Kapal pesiar mewah (+1.8x Luck).' },
+      { id: 'sub',       name: 'Kapal Selam Abyssal',   price: 24000, speed: 40, luck: 3.2, color: 0x312e81, desc: 'Eksplorasi laut dalam (+3.2x Luck).' },
+      { id: 'galleon',   name: 'Galleon Celestial',     price: 65000, speed: 50, luck: 5.5, color: 0xf59e0b, desc: 'Kapal surgawi tercepat (+5.5x Luck).' }
+    ];
+
+    const ENCHANTS = [
+      { id: 'lucky',       name: 'Lucky',       rarity: 'Common',    luck: 1.0, speed: 0,    val: 1.0,  mut: 0,   boss: 0,   wMult: 1.0, desc: '+1.0x Luck' },
+      { id: 'swift',       name: 'Swift',       rarity: 'Uncommon',  luck: 0.2, speed: 0.45, val: 1.0,  mut: 0,   boss: 0,   wMult: 1.0, desc: '+45% Kecepatan Tarik' },
+      { id: 'midas',       name: 'Midas',       rarity: 'Rare',      luck: 0.5, speed: 0,    val: 1.6,  mut: 0.2, boss: 0,   wMult: 1.0, desc: '+60% Harga Jual Ikan' },
+      { id: 'titanic',     name: 'Titanic',     rarity: 'Rare',      luck: 0.6, speed: 0.1,  val: 1.2,  mut: 0,   boss: 0.3, wMult: 1.8, desc: '1.8x Berat Ikan (Giant)' },
+      { id: 'frostbite',   name: 'Frostbite',   rarity: 'Epic',      luck: 1.5, speed: 0.35, val: 1.2,  mut: 0.5, boss: 0.4, wMult: 1.1, desc: '+1.5x Luck & +50% Mutasi' },
+      { id: 'molten',      name: 'Molten',      rarity: 'Epic',      luck: 1.8, speed: 0.25, val: 1.35, mut: 0.7, boss: 0.5, wMult: 1.2, desc: '+1.8x Luck & +35% Nilai' },
+      { id: 'stormcaller', name: 'Stormcaller', rarity: 'Legendary', luck: 2.6, speed: 0.5,  val: 1.3,  mut: 0.9, boss: 1.0, wMult: 1.2, desc: '+2.6x Luck & 2x Peluang Boss' },
+      { id: 'abyssal',     name: 'Abyssal',     rarity: 'Legendary', luck: 3.2, speed: 0.35, val: 1.5,  mut: 1.2, boss: 1.2, wMult: 1.3, desc: '+3.2x Luck & Mutasi Tinggi' },
+      { id: 'blessed',     name: 'Blessed',     rarity: 'Mythic',    luck: 4.5, speed: 0.6,  val: 1.75, mut: 1.6, boss: 1.5, wMult: 1.4, desc: 'Semua Statistik Meningkat Drastis' },
+      { id: 'divine',      name: 'Divine',      rarity: 'Secret',    luck: 7.0, speed: 0.9,  val: 2.2,  mut: 2.5, boss: 2.5, wMult: 1.7, desc: 'Berkah Dewa: +7x Luck & 2.2x Nilai' }
+    ];
+
+    const CONSUMABLES = [
+      { id: 'pot_luck',  cat: 'potion', name: 'Ramuan Luck (2x)',   price: 600,  dur: 120, desc: '2x Luck selama 2 menit.' },
+      { id: 'pot_speed', cat: 'potion', name: 'Ramuan Speed (2x)',  price: 500,  dur: 120, desc: '2x Kecepatan Reel selama 2 menit.' },
+      { id: 'pot_giant', cat: 'potion', name: 'Ramuan Giant (2x)',  price: 750,  dur: 120, desc: '2x Berat Ikan selama 2 menit.' },
+      { id: 'tot_rain',  cat: 'totem',  name: 'Totem Hujan',        price: 900,  weatherIdx: 1, desc: 'Panggil cuaca Hujan (+35% Luck).' },
+      { id: 'tot_storm', cat: 'totem',  name: 'Totem Badai Petir',  price: 1800, weatherIdx: 2, desc: 'Panggil Badai Petir (1.8x Luck).' },
+      { id: 'tot_aurora',cat: 'totem',  name: 'Totem Aurora',       price: 3200, weatherIdx: 3, desc: 'Panggil Aurora Borealis (2x Luck).' },
+      { id: 'tot_blood', cat: 'totem',  name: 'Totem Blood Moon',   price: 5500, weatherIdx: 4, desc: 'Panggil Blood Moon (3x Mythic/Boss).' }
+    ];
+
+    const ISLANDS = [
+      { id: 'fisherman', name: 'Fisherman Island',    price: 0,     x: 0,    z: 0,    radius: 17, desc: 'Dermaga kayu, mercusuar & pohon kelapa.' },
+      { id: 'coral',     name: 'Coral Reef',          price: 500,   x: 82,   z: -48,  radius: 17, desc: 'Perairan pirus dangkal & formasi karang.' },
+      { id: 'abyss',     name: 'Deep Abyss',          price: 2500,  x: -84,  z: -62,  radius: 17, desc: 'Pilar obsidian & kristal bioluminesensi.' },
+      { id: 'volcano',   name: 'Volcano Cove',        price: 8000,  x: 12,   z: -124, radius: 18, desc: 'Puncak vulkanik & aliran lava menyala.' },
+      { id: 'frostbite', name: 'Frostbite Glacier',   price: 18000, x: -95,  z: -158, radius: 18, desc: 'Gletser salju, pinus es & hujan salju.' },
+      { id: 'celestial', name: 'Celestial Sanctuary', price: 42000, x: 96,   z: -162, radius: 18, desc: 'Reruntuhan batu emas melayang & rune bintang.' }
+    ];
+
+    const FISH_CATALOG = [
+      { id: 'fi1', island: 'fisherman', name: 'Ikan Teri',       rarity: 'Common',    val: 14,   min: 0.2, max: 1.0 },
+      { id: 'fi2', island: 'fisherman', name: 'Ikan Nila',       rarity: 'Common',    val: 22,   min: 0.6, max: 2.4 },
+      { id: 'fi3', island: 'fisherman', name: 'Ikan Kembung',    rarity: 'Common',    val: 30,   min: 0.8, max: 2.8 },
+      { id: 'fi4', island: 'fisherman', name: 'Kakap Merah',     rarity: 'Uncommon',  val: 48,   min: 1.5, max: 5.0 },
+      { id: 'fi5', island: 'fisherman', name: 'Ikan Baronang',   rarity: 'Uncommon',  val: 62,   min: 1.8, max: 5.5 },
+      { id: 'fi6', island: 'fisherman', name: 'Bawal Perak',     rarity: 'Rare',      val: 110,  min: 2.5, max: 7.5 },
+      { id: 'fi7', island: 'fisherman', name: 'Tuna Sirip Biru', rarity: 'Epic',      val: 240,  min: 12,  max: 35 },
+      { id: 'fi8', island: 'fisherman', name: 'Koi Kaisar',      rarity: 'Legendary', val: 520,  min: 5.0, max: 15 },
+      { id: 'fi9', island: 'fisherman', name: 'Marlin Emas',     rarity: 'Mythic',    val: 1350, min: 35,  max: 95 },
+      { id: 'cr1', island: 'coral',     name: 'Ikan Badut',      rarity: 'Common',    val: 42,   min: 0.3, max: 1.2 },
+      { id: 'cr2', island: 'coral',     name: 'Ikan Kupu-Kupu',  rarity: 'Common',    val: 58,   min: 0.5, max: 1.8 },
+      { id: 'cr3', island: 'coral',     name: 'Ikan Buntal',     rarity: 'Uncommon',  val: 92,   min: 1.2, max: 3.8 },
+      { id: 'cr4', island: 'coral',     name: 'Ikan Kakatua',    rarity: 'Uncommon',  val: 120,  min: 2.0, max: 6.0 },
+      { id: 'cr5', island: 'coral',     name: 'Gurita Karang',   rarity: 'Rare',      val: 210,  min: 3.5, max: 11 },
+      { id: 'cr6', island: 'coral',     name: 'Belut Moray',     rarity: 'Rare',      val: 260,  min: 6.0, max: 18 },
+      { id: 'cr7', island: 'coral',     name: 'Penyu Hijau',     rarity: 'Epic',      val: 460,  min: 18,  max: 48 },
+      { id: 'cr8', island: 'coral',     name: 'Pari Manta',      rarity: 'Legendary', val: 980,  min: 40,  max: 110 },
+      { id: 'cr9', island: 'coral',     name: 'Naga Karang',     rarity: 'Mythic',    val: 2400, min: 25,  max: 75 },
+      { id: 'ab1', island: 'abyss',     name: 'Ikan Lentera',    rarity: 'Common',    val: 110,  min: 1.0, max: 3.5 },
+      { id: 'ab2', island: 'abyss',     name: 'Ubur-Ubur Neon',  rarity: 'Uncommon',  val: 185,  min: 1.5, max: 4.5 },
+      { id: 'ab3', island: 'abyss',     name: 'Ikan Gigi Vampir',rarity: 'Uncommon',  val: 240,  min: 3.0, max: 9.0 },
+      { id: 'ab4', island: 'abyss',     name: 'Cumi Raksasa',    rarity: 'Rare',      val: 420,  min: 15,  max: 45 },
+      { id: 'ab5', island: 'abyss',     name: 'Anglerfish Gelap',rarity: 'Rare',      val: 540,  min: 12,  max: 32 },
+      { id: 'ab6', island: 'abyss',     name: 'Hiu Palu Abyss',  rarity: 'Epic',      val: 880,  min: 45,  max: 120 },
+      { id: 'ab7', island: 'abyss',     name: 'Paus Pembunuh',   rarity: 'Legendary', val: 1850, min: 110, max: 300 },
+      { id: 'ab8', island: 'abyss',     name: 'Oarfish Kristal', rarity: 'Mythic',    val: 4200, min: 90,  max: 240 },
+      { id: 'ab9', island: 'abyss',     name: 'Leviathan Bayangan',rarity: 'Secret',  val: 9600, min: 300, max: 720 },
+      { id: 'vc1', island: 'volcano',   name: 'Kepiting Bara',   rarity: 'Common',    val: 220,  min: 2.0, max: 6.5 },
+      { id: 'vc2', island: 'volcano',   name: 'Ikan Abu',        rarity: 'Uncommon',  val: 350,  min: 3.0, max: 10 },
+      { id: 'vc3', island: 'volcano',   name: 'Lobster Obsidian',rarity: 'Uncommon',  val: 480,  min: 5.0, max: 16 },
+      { id: 'vc4', island: 'volcano',   name: 'Belut Magma',     rarity: 'Rare',      val: 840,  min: 18,  max: 50 },
+      { id: 'vc5', island: 'volcano',   name: 'Pari Vulkanik',   rarity: 'Rare',      val: 1080, min: 25,  max: 70 },
+      { id: 'vc6', island: 'volcano',   name: 'Hiu Basalt',      rarity: 'Epic',      val: 1750, min: 60,  max: 170 },
+      { id: 'vc7', island: 'volcano',   name: 'Salamander Lava', rarity: 'Legendary', val: 3600, min: 45,  max: 130 },
+      { id: 'vc8', island: 'volcano',   name: 'Phoenix Laut',    rarity: 'Mythic',    val: 7800, min: 55,  max: 150 },
+      { id: 'vc9', island: 'volcano',   name: 'Dewa Naga Lava',  rarity: 'Secret',    val: 17500,min: 350, max: 900 },
+      { id: 'fr1', island: 'frostbite', name: 'Ikan Kod Arktik', rarity: 'Common',    val: 420,  min: 3.0, max: 10 },
+      { id: 'fr2', island: 'frostbite', name: 'Salmon Gletser',  rarity: 'Uncommon',  val: 680,  min: 5.0, max: 16 },
+      { id: 'fr3', island: 'frostbite', name: 'Kepiting Salju',  rarity: 'Uncommon',  val: 920,  min: 4.0, max: 13 },
+      { id: 'fr4', island: 'frostbite', name: 'Paus Beluga',     rarity: 'Rare',      val: 1550, min: 90,  max: 240 },
+      { id: 'fr5', island: 'frostbite', name: 'Narwhal Kristal', rarity: 'Rare',      val: 1950, min: 110, max: 290 },
+      { id: 'fr6', island: 'frostbite', name: 'Hiu Greenland',   rarity: 'Epic',      val: 3200, min: 140, max: 360 },
+      { id: 'fr7', island: 'frostbite', name: 'Ular Es Kuno',    rarity: 'Legendary', val: 6500, min: 160, max: 420 },
+      { id: 'fr8', island: 'frostbite', name: 'Valkyrie Laut',   rarity: 'Mythic',    val: 13500,min: 120, max: 320 },
+      { id: 'fr9', island: 'frostbite', name: 'Titan Gletser',   rarity: 'Secret',    val: 29000,min: 500, max: 1200 },
+      { id: 'ce1', island: 'celestial', name: 'Ikan Bintang Emas',rarity: 'Common',   val: 850,  min: 2.0, max: 8.0 },
+      { id: 'ce2', island: 'celestial', name: 'Koi Nebula',      rarity: 'Uncommon',  val: 1350, min: 5.0, max: 18 },
+      { id: 'ce3', island: 'celestial', name: 'Pari Cahaya',     rarity: 'Uncommon',  val: 1850, min: 15,  max: 45 },
+      { id: 'ce4', island: 'celestial', name: 'Kuda Laut Astral',rarity: 'Rare',      val: 3100, min: 12,  max: 38 },
+      { id: 'ce5', island: 'celestial', name: 'Ubur-Ubur Galaksi',rarity: 'Rare',     val: 3900, min: 18,  max: 52 },
+      { id: 'ce6', island: 'celestial', name: 'Paus Kosmik',     rarity: 'Epic',      val: 6400, min: 200, max: 550 },
+      { id: 'ce7', island: 'celestial', name: 'Seraphim Samudra',rarity: 'Legendary', val: 12800,min: 150, max: 400 },
+      { id: 'ce8', island: 'celestial', name: 'Avatar Bintang',  rarity: 'Mythic',    val: 26000,min: 220, max: 600 },
+      { id: 'ce9', island: 'celestial', name: 'Penguasa Semesta',rarity: 'Secret',    val: 58000,min: 600, max: 1800 }
+    ];
+
+    const BOSS_FISH = [
+      { id: 'boss1', name: 'Ancient Megalodon', rarity: 'Boss', val: 6500,  min: 550,  max: 1100, stones: 2 },
+      { id: 'boss2', name: 'Abyssal Kraken',    rarity: 'Boss', val: 14000, min: 750,  max: 1500, stones: 3 },
+      { id: 'boss3', name: 'Magma Leviathan',   rarity: 'Boss', val: 26000, min: 950,  max: 2100, stones: 4 },
+      { id: 'boss4', name: 'Frostbound Hydra',  rarity: 'Boss', val: 42000, min: 1200, max: 2800, stones: 5 },
+      { id: 'boss5', name: 'Celestial Dragon',  rarity: 'Boss', val: 75000, min: 1800, max: 4200, stones: 8 }
+    ];
+
+    const WEATHERS = [
+      {
+        id: 'sunny', name: 'Cerah (1x)', dot: '#fcd34d', luck: 1.0, mutMult: 1.0, bossMult: 1.0, rain: false, storm: false, aurora: 0.0,
+        zenith: 0x0c4a6e, horizon: 0xbae6fd, fog: 0x93c5fd, sunColor: 0xfffbeb, lightInt: 1.35, waterDeep: 0x032b44, waterShallow: 0x0d9488
+      },
+      {
+        id: 'rainy', name: 'Hujan (+35% Luck)', dot: '#94a3b8', luck: 1.35, mutMult: 1.25, bossMult: 1.1, rain: true, storm: false, aurora: 0.0,
+        zenith: 0x1e293b, horizon: 0x64748b, fog: 0x475569, sunColor: 0xcbd5e1, lightInt: 0.78, waterDeep: 0x0f172a, waterShallow: 0x1e3a5f
+      },
+      {
+        id: 'storm', name: 'Badai Petir (1.8x)', dot: '#38bdf8', luck: 1.8, mutMult: 1.6, bossMult: 1.6, rain: true, storm: true, aurora: 0.0,
+        zenith: 0x090d16, horizon: 0x334155, fog: 0x1e293b, sunColor: 0x94a3b8, lightInt: 0.55, waterDeep: 0x020617, waterShallow: 0x0f172a
+      },
+      {
+        id: 'aurora', name: 'Aurora (2x Luck)', dot: '#2dd4bf', luck: 2.0, mutMult: 1.8, bossMult: 1.5, rain: false, storm: false, aurora: 1.0,
+        zenith: 0x020617, horizon: 0x0f4c5c, fog: 0x0a2e38, sunColor: 0x5eead4, lightInt: 0.92, waterDeep: 0x021b2b, waterShallow: 0x0f766e
+      },
+      {
+        id: 'bloodmoon', name: 'Blood Moon (3x Boss)', dot: '#f43f5e', luck: 2.6, mutMult: 2.5, bossMult: 3.0, rain: false, storm: false, aurora: 0.0,
+        zenith: 0x1c050a, horizon: 0x7f1d1d, fog: 0x450a0a, sunColor: 0xf87171, lightInt: 1.05, waterDeep: 0x1f070c, waterShallow: 0x7f1d1d
+      }
+    ];
+
+    const QUEST_POOL = [
+      { id: 'q_catch5',  title: 'Pemancing Pemula',  desc: 'Tangkap 5 ekor ikan',          type: 'catch',  target: 5,  rewardCoins: 250,  rewardStones: 1 },
+      { id: 'q_rare1',   title: 'Pemburu Langka',    desc: 'Tangkap 1 ikan Rare+',         type: 'rare',   target: 1,  rewardCoins: 500,  rewardStones: 2 },
+      { id: 'q_coral',   title: 'Penjelajah Karang', desc: 'Kunjungi Coral Reef',          type: 'island', target: 1,  islandReq: 'coral', rewardCoins: 750, rewardStones: 2 },
+      { id: 'q_catch20', title: 'Nelayan Veteran',   desc: 'Tangkap 20 ekor ikan',         type: 'catch',  target: 20, rewardCoins: 1600, rewardStones: 3 },
+      { id: 'q_boss1',   title: 'Penakluk Boss',     desc: 'Tangkap 1 Boss Fish',          type: 'boss',   target: 1,  rewardCoins: 4000, rewardStones: 5 },
+      { id: 'q_frost',   title: 'Ekspedisi Arktik',  desc: 'Kunjungi Frostbite Glacier',   type: 'island', target: 1,  islandReq: 'frostbite', rewardCoins: 8000, rewardStones: 6 }
+    ];
+
+    const REDEEM_CODES = {
+      'FISHIT3D':  { coins: 1500, stones: 3, desc: '+1.500 Koin & +3 Batu Enchant' },
+      'LUCKY2026': { coins: 2500, stones: 5, desc: '+2.500 Koin & +5 Batu Enchant' },
+      'BOSSMODE':  { coins: 5000, stones: 8, desc: '+5.000 Koin & +8 Batu Enchant' }
+    };
+
+    /**************************************************************************
+     * 2. STATE & LOCALSTORAGE
+     **************************************************************************/
+    const ACCOUNT_SESSION_KEY = 'fish_it_3d_account_session_v1';
+    const defaultState = {
+      coins: 150,
+      stones: 2,
+      xp: 0,
+      level: 1,
+      totalCatches: 0,
+      inventory: [],
+      ownedRods: ['bamboo'],
+      equippedRod: 'bamboo',
+      baitCounts: { worm: 10 },
+      equippedBait: 'worm',
+      ownedBoats: ['wooden'],
+      equippedBoat: 'wooden',
+      rodEnchant: null,
+      unlockedIslands: ['fisherman'],
+      currentIsland: 'fisherman',
+      bestiary: [],
+      quests: [
+        { id: 'q_catch5', progress: 0, claimed: false },
+        { id: 'q_rare1',  progress: 0, claimed: false },
+        { id: 'q_coral',  progress: 0, claimed: false }
+      ],
+      redeemedCodes: [],
+      buffs: { pot_luck: 0, pot_speed: 0, pot_giant: 0 },
+      bgmEnabled: true,
+      sfxEnabled: true,
+      bgmVol: 0.45,
+      sfxVol: 0.75,
+      autoFish: false,
+      nickname: 'Pemancing_' + Math.floor(100 + Math.random() * 900),
+      serverId: 'server1',
+      customDbUrl: '',
+      bestCatchName: '-',
+      bestCatchVal: 0
+    };
+
+    let state = loadState();
+
+    function loadState() {
+      try {
+        const raw = localStorage.getItem(SAVE_KEY);
+        if (!raw) return structuredClone(defaultState);
+        const p = JSON.parse(raw);
+        return {
+          ...structuredClone(defaultState),
+          ...p,
+          serverId: normalizeServerId(p.serverId || defaultState.serverId),
+          baitCounts: { ...defaultState.baitCounts, ...(p.baitCounts || {}) },
+          buffs: { ...defaultState.buffs, ...(p.buffs || {}) }
+        };
+      } catch {
+        return structuredClone(defaultState);
+      }
+    }
+
+    function saveState() {
+      try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+      scheduleCloudSave();
+    }
+
+    function addXP(amount) {
+      state.xp += amount;
+      const req = state.level * 120;
+      if (state.xp >= req) {
+        state.xp -= req;
+        state.level++;
+        state.coins += state.level * 100;
+        showToast(`Naik Level ${state.level}! (+${state.level * 100} Koin)`);
+        playSfx('epic');
+      }
+    }
+
+    /**************************************************************************
+     * 3. WEB AUDIO API ENGINE (BGM DINAMIS + SOUNDSCAPE 5 CUACA + SFX)
+     **************************************************************************/
+    let audioCtx = null;
+    let bgmMasterGain = null, sfxMasterGain = null;
+    let weatherGain = null, weatherFilter = null, droneOsc = null, droneGain = null;
+    let bgmStep = 0;
+
+    function initAudio() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (!Ctx) return null;
+        audioCtx = new Ctx();
+
+        bgmMasterGain = audioCtx.createGain();
+        bgmMasterGain.connect(audioCtx.destination);
+
+        sfxMasterGain = audioCtx.createGain();
+        sfxMasterGain.connect(audioCtx.destination);
+
+        const bufSize = audioCtx.sampleRate * 3;
+        const buf = audioCtx.createBuffer(1, bufSize, audioCtx.sampleRate);
+        const data = buf.getChannelData(0);
+        let lastOut = 0;
+        for (let i = 0; i < bufSize; i++) {
+          const white = Math.random() * 2 - 1;
+          data[i] = (lastOut + 0.03 * white) / 1.03;
+          lastOut = data[i];
+          data[i] *= 2.0;
+        }
+        const noiseSrc = audioCtx.createBufferSource();
+        noiseSrc.buffer = buf;
+        noiseSrc.loop = true;
+
+        weatherFilter = audioCtx.createBiquadFilter();
+        weatherFilter.type = 'lowpass';
+        weatherFilter.frequency.value = 340;
+
+        weatherGain = audioCtx.createGain();
+        weatherGain.gain.value = 0.08;
+
+        noiseSrc.connect(weatherFilter);
+        weatherFilter.connect(weatherGain);
+        weatherGain.connect(sfxMasterGain);
+        noiseSrc.start();
+
+        droneOsc = audioCtx.createOscillator();
+        droneOsc.type = 'sine';
+        droneOsc.frequency.value = 55;
+        droneGain = audioCtx.createGain();
+        droneGain.gain.value = 0.0;
+        droneOsc.connect(droneGain);
+        droneGain.connect(sfxMasterGain);
+        droneOsc.start();
+
+        syncAudioVolumes();
+        updateWeatherSoundscape();
+        startProceduralBGM();
+      }
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+      return audioCtx;
+    }
+
+    function syncAudioVolumes() {
+      if (!audioCtx) return;
+      const now = audioCtx.currentTime;
+      bgmMasterGain.gain.setTargetAtTime(state.bgmEnabled ? state.bgmVol * 0.35 : 0, now, 0.1);
+      sfxMasterGain.gain.setTargetAtTime(state.sfxEnabled ? state.sfxVol : 0, now, 0.1);
+    }
+
+    function updateWeatherSoundscape() {
+      if (!audioCtx) return;
+      const w = WEATHERS[currentWeatherIdx].id;
+      const now = audioCtx.currentTime;
+      if (w === 'sunny') {
+        weatherFilter.type = 'lowpass';
+        weatherFilter.frequency.setTargetAtTime(320, now, 0.5);
+        weatherGain.gain.setTargetAtTime(0.08, now, 0.5);
+        droneGain.gain.setTargetAtTime(0.0, now, 0.5);
+      } else if (w === 'rainy') {
+        weatherFilter.type = 'bandpass';
+        weatherFilter.frequency.setTargetAtTime(1100, now, 0.5);
+        weatherGain.gain.setTargetAtTime(0.18, now, 0.5);
+        droneGain.gain.setTargetAtTime(0.0, now, 0.5);
+      } else if (w === 'storm') {
+        weatherFilter.type = 'bandpass';
+        weatherFilter.frequency.setTargetAtTime(950, now, 0.5);
+        weatherGain.gain.setTargetAtTime(0.28, now, 0.5);
+        droneOsc.frequency.setTargetAtTime(65, now, 0.5);
+        droneGain.gain.setTargetAtTime(0.04, now, 0.5);
+      } else if (w === 'aurora') {
+        weatherFilter.type = 'lowpass';
+        weatherFilter.frequency.setTargetAtTime(260, now, 0.5);
+        weatherGain.gain.setTargetAtTime(0.06, now, 0.5);
+        droneOsc.frequency.setTargetAtTime(146.83, now, 0.5);
+        droneGain.gain.setTargetAtTime(0.05, now, 0.5);
+      } else if (w === 'bloodmoon') {
+        weatherFilter.type = 'lowpass';
+        weatherFilter.frequency.setTargetAtTime(420, now, 0.5);
+        weatherGain.gain.setTargetAtTime(0.14, now, 0.5);
+        droneOsc.frequency.setTargetAtTime(48.99, now, 0.5);
+        droneGain.gain.setTargetAtTime(0.12, now, 0.5);
+      }
+    }
+
+    function startProceduralBGM() {
+      const SCALES = {
+        sunny:     [261.63, 293.66, 329.63, 392.00, 440.00, 523.25],
+        rainy:     [220.00, 261.63, 293.66, 329.63, 392.00, 440.00],
+        storm:     [196.00, 233.08, 261.63, 293.66, 349.23, 392.00],
+        aurora:    [293.66, 329.63, 369.99, 440.00, 554.37, 587.33],
+        bloodmoon: [146.83, 155.56, 196.00, 220.00, 233.08, 293.66]
+      };
+
+      setInterval(() => {
+        if (!audioCtx || audioCtx.state !== 'running' || !state.bgmEnabled) return;
+        const w = WEATHERS[currentWeatherIdx].id;
+        const scale = SCALES[w] || SCALES.sunny;
+        const now = audioCtx.currentTime;
+
+        const note = scale[(bgmStep * 2 + (bgmStep % 3)) % scale.length];
+        const osc = audioCtx.createOscillator();
+        const g = audioCtx.createGain();
+        osc.type = (w === 'aurora' || w === 'sunny') ? 'sine' : 'triangle';
+        osc.frequency.setValueAtTime(note, now);
+        g.gain.setValueAtTime(0.001, now);
+        g.gain.linearRampToValueAtTime(0.18, now + 0.04);
+        g.gain.exponentialRampToValueAtTime(0.001, now + 1.1);
+        osc.connect(g); g.connect(bgmMasterGain);
+        osc.start(now); osc.stop(now + 1.15);
+
+        if (bgmStep % 4 === 0) {
+          [scale[0] * 0.5, scale[2] * 0.5].forEach(f => {
+            const pOsc = audioCtx.createOscillator();
+            const pG = audioCtx.createGain();
+            pOsc.type = 'sine';
+            pOsc.frequency.setValueAtTime(f, now);
+            pG.gain.setValueAtTime(0.001, now);
+            pG.gain.linearRampToValueAtTime(0.12, now + 0.6);
+            pG.gain.exponentialRampToValueAtTime(0.001, now + 3.0);
+            pOsc.connect(pG); pG.connect(bgmMasterGain);
+            pOsc.start(now); pOsc.stop(now + 3.1);
+          });
+        }
+
+        if (state.sfxEnabled && bgmStep % 7 === 0) {
+          if (w === 'sunny' && Math.random() < 0.45) playSfx('seagull');
+          else if (w === 'aurora' && Math.random() < 0.6) playSfx('chime');
+        }
+
+        bgmStep++;
+      }, 720);
+    }
+
+    function playSfx(type) {
+      const ctx = initAudio();
+      if (!ctx || !state.sfxEnabled) return;
+      const now = ctx.currentTime;
+
+      const tone = (freq, dur, wave = 'sine', vol = 0.16, delay = 0, endFreq = null) => {
+        const o = ctx.createOscillator();
+        const g = ctx.createGain();
+        o.type = wave;
+        o.frequency.setValueAtTime(freq, now + delay);
+        if (endFreq) o.frequency.exponentialRampToValueAtTime(endFreq, now + delay + dur);
+        g.gain.setValueAtTime(vol, now + delay);
+        g.gain.exponentialRampToValueAtTime(0.001, now + delay + dur);
+        o.connect(g); g.connect(sfxMasterGain);
+        o.start(now + delay); o.stop(now + delay + dur + 0.02);
+      };
+
+      if (type === 'splash') {
+        const b = ctx.createBuffer(1, ctx.sampleRate * 0.25, ctx.sampleRate);
+        const d = b.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.07));
+        const src = ctx.createBufferSource(); src.buffer = b;
+        const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = 950;
+        const g = ctx.createGain(); g.gain.value = 0.25;
+        src.connect(f); f.connect(g); g.connect(sfxMasterGain);
+        src.start();
+      } else if (type === 'thunder') {
+        const b = ctx.createBuffer(1, ctx.sampleRate * 1.8, ctx.sampleRate);
+        const d = b.getChannelData(0);
+        for (let i = 0; i < d.length; i++) d[i] = (Math.random() * 2 - 1) * Math.exp(-i / (ctx.sampleRate * 0.55));
+        const src = ctx.createBufferSource(); src.buffer = b;
+        const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = 180;
+        const g = ctx.createGain(); g.gain.value = 0.65;
+        src.connect(f); f.connect(g); g.connect(sfxMasterGain);
+        src.start();
+      } else if (type === 'seagull') {
+        tone(1450, 0.22, 'sine', 0.04, 0, 1100);
+        tone(1350, 0.18, 'sine', 0.03, 0.26, 980);
+      } else if (type === 'chime') {
+        [1046, 1318, 1568].forEach((f, i) => tone(f, 0.6, 'sine', 0.04, i * 0.12));
+      } else if (type === 'bite') {
+        tone(760, 0.1, 'triangle', 0.22, 0);
+        tone(1020, 0.14, 'triangle', 0.22, 0.08);
+      } else if (type === 'boss') {
+        tone(130, 0.45, 'sawtooth', 0.22, 0, 85);
+        tone(95, 0.55, 'sawtooth', 0.22, 0.3, 60);
+      } else if (type === 'catch') {
+        [523, 659, 784, 1046].forEach((f, i) => tone(f, 0.22, 'sine', 0.15, i * 0.06));
+      } else if (type === 'epic') {
+        [392, 523, 659, 784, 1046, 1318].forEach((f, i) => tone(f, 0.4, 'triangle', 0.2, i * 0.07));
+      } else if (type === 'coin') {
+        tone(1046, 0.09, 'sine', 0.14, 0);
+        tone(1396, 0.15, 'sine', 0.14, 0.06);
+      } else if (type === 'enchant') {
+        [440, 554, 659, 880, 1108].forEach((f, i) => tone(f, 0.25, 'sine', 0.15, i * 0.05));
+      } else if (type === 'fail') {
+        tone(220, 0.25, 'sawtooth', 0.12, 0, 95);
+      }
+    }
+
+    /**************************************************************************
+     * 4. THREE.JS 3D WORLD
+     **************************************************************************/
+    let scene, camera, renderer, dirLight, hemiLight;
+    let skyUniforms, waterUniforms, waterMesh;
+    let playerGroup, boatGroup, boatHullMesh, rodMesh, leftLeg, rightLeg, rightArm;
+    let bobberMesh, fishingLine, lightBeamMesh;
+    let clouds3D = [], rainPoints, snowPoints, emberPoints, wakeParticles = [], burstParticles = [];
+
+    let inBoat = false;
+    let camYaw = 0.55, camPitch = 0.38, camDist = 16.5, camShakeTime = 0;
+    let currentWeatherIdx = 0, weatherTimer = 0, thunderTimer = 4;
+
+    function init3D() {
+      const canvas = document.getElementById('canvas3d');
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.setSize(window.innerWidth, window.innerHeight);
+      renderer.toneMapping = THREE.ACESFilmicToneMapping;
+      renderer.toneMappingExposure = 1.1;
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+      scene = new THREE.Scene();
+      scene.fog = new THREE.FogExp2(0x93c5fd, 0.0042);
+
+      camera = new THREE.PerspectiveCamera(58, window.innerWidth / window.innerHeight, 0.4, 550);
+
+      hemiLight = new THREE.HemisphereLight(0xe0f2fe, 0x0f172a, 0.78);
+      scene.add(hemiLight);
+
+      dirLight = new THREE.DirectionalLight(0xfffbeb, 1.35);
+      dirLight.position.set(60, 85, 45);
+      dirLight.castShadow = true;
+      dirLight.shadow.mapSize.width = 1024;
+      dirLight.shadow.mapSize.height = 1024;
+      dirLight.shadow.camera.near = 10;
+      dirLight.shadow.camera.far = 260;
+      const d = 55;
+      dirLight.shadow.camera.left = -d; dirLight.shadow.camera.right = d;
+      dirLight.shadow.camera.top = d; dirLight.shadow.camera.bottom = -d;
+      dirLight.shadow.bias = -0.0005;
+      scene.add(dirLight);
+      scene.add(dirLight.target);
+
+      skyUniforms = {
+        uTime: { value: 0 },
+        uZenith: { value: new THREE.Color(0x0c4a6e) },
+        uHorizon: { value: new THREE.Color(0xbae6fd) },
+        uSunDir: { value: new THREE.Vector3(0.45, 0.55, 0.35).normalize() },
+        uSunColor: { value: new THREE.Color(0xfffbeb) },
+        uAurora: { value: 0.0 }
+      };
+      const skyMat = new THREE.ShaderMaterial({
+        side: THREE.BackSide, depthWrite: false, uniforms: skyUniforms,
+        vertexShader: `
+          varying vec3 vWorldPos;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uZenith;
+          uniform vec3 uHorizon;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunColor;
+          uniform float uAurora;
+          varying vec3 vWorldPos;
+          void main() {
+            vec3 dir = normalize(vWorldPos);
+            float h = clamp(dir.y, 0.0, 1.0);
+            vec3 col = mix(uHorizon, uZenith, pow(h, 0.55));
+            float sunDot = max(dot(dir, normalize(uSunDir)), 0.0);
+            col += uSunColor * pow(sunDot, 220.0) * 1.8;
+            col += uSunColor * pow(sunDot, 16.0) * 0.28;
+            if (uAurora > 0.01 && dir.y > 0.05) {
+              float wave = sin(dir.x * 5.0 + uTime * 0.45 + sin(dir.z * 3.0)) * 0.5 + 0.5;
+              float band = smoothstep(0.12, 0.55, dir.y) * smoothstep(0.85, 0.35, dir.y);
+              vec3 aurCol = mix(vec3(0.08, 0.95, 0.72), vec3(0.45, 0.35, 0.98), wave);
+              col += aurCol * band * pow(wave, 2.0) * uAurora * 0.65;
+            }
+            gl_FragColor = vec4(col, 1.0);
+          }
+        `
+      });
+      scene.add(new THREE.Mesh(new THREE.SphereGeometry(420, 32, 24), skyMat));
+
+      waterUniforms = {
+        uTime: { value: 0 },
+        uDeepColor: { value: new THREE.Color(0x032b44) },
+        uShallowColor: { value: new THREE.Color(0x0d9488) },
+        uSunDir: { value: new THREE.Vector3(0.45, 0.55, 0.35).normalize() },
+        uSunColor: { value: new THREE.Color(0xfffbeb) },
+        uBobberPos: { value: new THREE.Vector3(9999, 0, 9999) },
+        uBobberActive: { value: 0.0 }
+      };
+      const waterGeo = new THREE.PlaneGeometry(640, 640, 115, 115);
+      waterGeo.rotateX(-Math.PI / 2);
+      const waterMat = new THREE.ShaderMaterial({
+        uniforms: waterUniforms, transparent: true,
+        vertexShader: `
+          uniform float uTime;
+          varying vec3 vWorldPos;
+          varying float vWaveH;
+          void main() {
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            float w1 = sin(wp.x * 0.14 + uTime * 1.4) * 0.24;
+            float w2 = cos(wp.z * 0.12 + uTime * 1.15) * 0.22;
+            float w3 = sin((wp.x + wp.z) * 0.22 - uTime * 1.8) * 0.1;
+            wp.y += w1 + w2 + w3;
+            vWaveH = w1 + w2 + w3;
+            vWorldPos = wp.xyz;
+            gl_Position = projectionMatrix * viewMatrix * wp;
+          }
+        `,
+        fragmentShader: `
+          uniform float uTime;
+          uniform vec3 uDeepColor;
+          uniform vec3 uShallowColor;
+          uniform vec3 uSunDir;
+          uniform vec3 uSunColor;
+          uniform vec3 uBobberPos;
+          uniform float uBobberActive;
+          varying vec3 vWorldPos;
+          varying float vWaveH;
+          void main() {
+            float nx = cos(vWorldPos.x * 0.14 + uTime * 1.4) * 0.14 + cos((vWorldPos.x + vWorldPos.z) * 0.22 - uTime * 1.8) * 0.08;
+            float nz = -sin(vWorldPos.z * 0.12 + uTime * 1.15) * 0.12 + cos((vWorldPos.x + vWorldPos.z) * 0.22 - uTime * 1.8) * 0.08;
+            vec3 N = normalize(vec3(-nx, 1.0, -nz));
+            vec3 V = normalize(cameraPosition - vWorldPos);
+            vec3 L = normalize(uSunDir);
+            float fresnel = pow(1.0 - max(dot(N, V), 0.0), 3.2);
+            vec3 waterCol = mix(uDeepColor, uShallowColor, clamp(vWaveH * 0.8 + 0.45, 0.0, 1.0));
+            waterCol = mix(waterCol, uSunColor * 0.65, fresnel * 0.45);
+            vec3 H = normalize(L + V);
+            float spec = pow(max(dot(N, H), 0.0), 96.0);
+            waterCol += uSunColor * spec * 1.25;
+            if (uBobberActive > 0.5) {
+              float d = length(vWorldPos.xz - uBobberPos.xz);
+              if (d < 4.5) {
+                float ring = sin(d * 5.0 - uTime * 7.0) * 0.5 + 0.5;
+                float fade = 1.0 - (d / 4.5);
+                waterCol += vec3(0.85, 0.96, 1.0) * ring * fade * 0.55;
+              }
+            }
+            float dist = length(cameraPosition - vWorldPos);
+            float fogF = 1.0 - exp(-pow(dist * 0.0038, 2.0));
+            waterCol = mix(waterCol, uShallowColor * 0.8 + uSunColor * 0.2, clamp(fogF, 0.0, 0.85));
+            gl_FragColor = vec4(waterCol, 0.94);
+          }
+        `
+      });
+      waterMesh = new THREE.Mesh(waterGeo, waterMat);
+      scene.add(waterMesh);
+
+      buildSixIslands();
+
+      const cloudMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95, transparent: true, opacity: 0.84 });
+      for (let i = 0; i < 16; i++) {
+        const cg = new THREE.Group();
+        for (let j = 0; j < 4; j++) {
+          const puff = new THREE.Mesh(new THREE.SphereGeometry(3.2 + Math.random() * 2.5, 10, 8), cloudMat);
+          puff.position.set((j - 1.5) * 3.2, (Math.random() - 0.5) * 1.4, (Math.random() - 0.5) * 2.5);
+          puff.scale.y = 0.55;
+          cg.add(puff);
+        }
+        cg.position.set((Math.random() - 0.5) * 320, 44 + Math.random() * 16, -60 + (Math.random() - 0.5) * 280);
+        scene.add(cg);
+        clouds3D.push({ mesh: cg, speed: 1.0 + Math.random() * 1.4 });
+      }
+
+      const mkPoints = (count, spread, yRange, col, size, cx = 0, cz = 0) => {
+        const geo = new THREE.BufferGeometry();
+        const pos = new Float32Array(count * 3);
+        for (let i = 0; i < count; i++) {
+          pos[i * 3] = cx + (Math.random() - 0.5) * spread;
+          pos[i * 3 + 1] = Math.random() * yRange;
+          pos[i * 3 + 2] = cz + (Math.random() - 0.5) * spread;
+        }
+        geo.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+        return new THREE.Points(geo, new THREE.PointsMaterial({ color: col, size, transparent: true, opacity: 0.8 }));
+      };
+
+      rainPoints = mkPoints(600, 80, 38, 0xdbeafe, 0.25);
+      rainPoints.visible = false;
+      scene.add(rainPoints);
+
+      snowPoints = mkPoints(220, 44, 28, 0xffffff, 0.35, -95, -158);
+      scene.add(snowPoints);
+
+      emberPoints = mkPoints(90, 22, 22, 0xfb923c, 0.35, 12, -124);
+      scene.add(emberPoints);
+
+      buildRealisticPlayer();
+      buildRealisticBoat();
+
+      bobberMesh = new THREE.Group();
+      bobberMesh.add(
+        new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xef4444, roughness: 0.25 })),
+        new THREE.Mesh(new THREE.SphereGeometry(0.32, 16, 12, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.3 }))
+      );
+      bobberMesh.visible = false;
+      scene.add(bobberMesh);
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]);
+      fishingLine = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.85 }));
+      fishingLine.visible = false;
+      scene.add(fishingLine);
+
+      lightBeamMesh = new THREE.Mesh(
+        new THREE.CylinderGeometry(1.1, 2.8, 70, 20, 1, true),
+        new THREE.MeshBasicMaterial({ color: 0xfacc15, transparent: true, opacity: 0, side: THREE.DoubleSide, blending: THREE.AdditiveBlending })
+      );
+      lightBeamMesh.visible = false;
+      scene.add(lightBeamMesh);
+
+      teleportToIsland(state.currentIsland, true);
+      applyWeather(0, true);
+    }
+
+    function createSmoothIslandBase(radius, height, colorHex, roughness = 0.88) {
+      const geo = new THREE.CylinderGeometry(radius * 0.72, radius * 1.15, height, 32, 6);
+      const pos = geo.attributes.position;
+      for (let i = 0; i < pos.count; i++) {
+        const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+        const ang = Math.atan2(z, x);
+        const noise = Math.sin(ang * 3.0) * 0.9 + Math.cos(ang * 5.0) * 0.45;
+        if (y > -height * 0.3) {
+          pos.setX(i, x + Math.cos(ang) * noise);
+          pos.setZ(i, z + Math.sin(ang) * noise);
+        }
+      }
+      geo.computeVertexNormals();
+      const mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: colorHex, roughness, metalness: 0.02 }));
+      mesh.receiveShadow = true; mesh.castShadow = true;
+      return mesh;
+    }
+
+    function createPalmTree(x, y, z, scale = 1) {
+      const g = new THREE.Group();
+      g.position.set(x, y, z); g.scale.setScalar(scale);
+      const curve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, 0, 0), new THREE.Vector3(0.6, 2.5, 0.3), new THREE.Vector3(1.1, 5.2, 0.5), new THREE.Vector3(1.3, 7.2, 0.6)]);
+      const trunk = new THREE.Mesh(new THREE.TubeGeometry(curve, 12, 0.32, 8, false), new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.92 }));
+      trunk.castShadow = true; g.add(trunk);
+      const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.75, side: THREE.DoubleSide });
+      for (let i = 0; i < 7; i++) {
+        const ang = (i / 7) * Math.PI * 2;
+        const frond = new THREE.Mesh(new THREE.ConeGeometry(0.95, 3.8, 5), leafMat);
+        frond.scale.set(1, 1, 0.18);
+        frond.position.set(1.3 + Math.cos(ang) * 1.4, 7.0, 0.6 + Math.sin(ang) * 1.4);
+        frond.rotation.z = -Math.cos(ang) * 1.15; frond.rotation.x = Math.sin(ang) * 1.15;
+        frond.castShadow = true; g.add(frond);
+      }
+      return g;
+    }
+
+    function buildSixIslands() {
+      const g1 = new THREE.Group();
+      const sand1 = createSmoothIslandBase(16, 2.6, 0xe7d2a4, 0.92); sand1.position.y = 0.2;
+      const grass1 = createSmoothIslandBase(12.2, 1.8, 0x3f7d32, 0.88); grass1.position.y = 1.65;
+      g1.add(sand1, grass1);
+      const woodMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.85 });
+      for (let i = 0; i < 11; i++) {
+        const plank = new THREE.Mesh(new THREE.BoxGeometry(4.2, 0.18, 0.92), woodMat);
+        plank.position.set(0, 1.55, 11.5 + i * 1.02); plank.receiveShadow = true; plank.castShadow = true;
+        g1.add(plank);
+      }
+      const tower = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.7, 7.5, 16), new THREE.MeshStandardMaterial({ color: 0xf1f5f9, roughness: 0.6 }));
+      tower.position.set(6.5, 5.8, -3.5); tower.castShadow = true;
+      const roof = new THREE.Mesh(new THREE.ConeGeometry(1.45, 2.2, 16), new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.5 }));
+      roof.position.set(6.5, 10.6, -3.5);
+      const lantern = new THREE.Mesh(new THREE.CylinderGeometry(0.8, 0.8, 1.1, 12), new THREE.MeshStandardMaterial({ color: 0xfef08a, emissive: 0xfacc15, emissiveIntensity: 0.9 }));
+      lantern.position.set(6.5, 9.6, -3.5);
+      g1.add(tower, roof, lantern, createPalmTree(-6.5, 2.2, -3.5, 1), createPalmTree(-3.5, 2.2, 5.5, 0.85), createPalmTree(4.5, 2.2, 4.5, 0.9));
+      scene.add(g1);
+
+      const g2 = new THREE.Group(); g2.position.set(82, 0, -48);
+      const sand2 = createSmoothIslandBase(16, 2.5, 0xf3e5ab, 0.9); sand2.position.y = 0.2;
+      const shoal = new THREE.Mesh(new THREE.CylinderGeometry(23, 24, 0.2, 32), new THREE.MeshStandardMaterial({ color: 0x2dd4bf, transparent: true, opacity: 0.32, roughness: 0.2 }));
+      shoal.position.y = 0.02;
+      const arch = new THREE.Mesh(new THREE.TorusGeometry(5.5, 1.4, 12, 24, Math.PI), new THREE.MeshStandardMaterial({ color: 0x94a3b8, roughness: 0.9 }));
+      arch.position.set(0, 1.4, -4); arch.castShadow = true;
+      g2.add(sand2, shoal, arch, createPalmTree(5, 1.5, 5, 0.9));
+      [[-7, -2, 0xf43f5e], [6, -5, 0xf97316], [7, 5, 0xa855f7], [-6, 6, 0x14b8a6]].forEach(([cx, cz, col]) => {
+        const coral = new THREE.Mesh(new THREE.DodecahedronGeometry(2.0, 1), new THREE.MeshStandardMaterial({ color: col, roughness: 0.65 }));
+        coral.position.set(cx, 2.2, cz); coral.scale.set(1, 1.4, 1); coral.castShadow = true; g2.add(coral);
+      });
+      scene.add(g2);
+
+      const g3 = new THREE.Group(); g3.position.set(-84, 0, -62);
+      const rock3 = createSmoothIslandBase(16, 3.0, 0x1e293b, 0.85); rock3.position.y = 0.4;
+      g3.add(rock3);
+      [[-6, -4, 0x38bdf8], [6, -3, 0xa855f7], [0, -8, 0x2dd4bf], [-5, 6, 0x818cf8]].forEach(([cx, cz, col]) => {
+        const spire = new THREE.Mesh(new THREE.ConeGeometry(1.9, 8.5, 9), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.75 }));
+        spire.position.set(cx, 5.2, cz); spire.castShadow = true;
+        const orb = new THREE.Mesh(new THREE.SphereGeometry(0.65, 14, 14), new THREE.MeshStandardMaterial({ color: col, emissive: col, emissiveIntensity: 1.6 }));
+        orb.position.set(cx, 9.6, cz); g3.add(spire, orb);
+      });
+      const abyssPt = new THREE.PointLight(0x38bdf8, 1.8, 42); abyssPt.position.set(0, 7, 0); g3.add(abyssPt);
+      scene.add(g3);
+
+      const g4 = new THREE.Group(); g4.position.set(12, 0, -124);
+      const rock4 = createSmoothIslandBase(17, 3.2, 0x292524, 0.9); rock4.position.y = 0.4;
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(9.5, 15, 24, 4, true), new THREE.MeshStandardMaterial({ color: 0x3f3f46, roughness: 0.92, side: THREE.DoubleSide }));
+      cone.position.set(0, 9, -4); cone.castShadow = true;
+      const lavaTop = new THREE.Mesh(new THREE.CircleGeometry(3.2, 16), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 2.0 }));
+      lavaTop.rotation.x = -Math.PI / 2; lavaTop.position.set(0, 14.5, -4);
+      const lavaFlow = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 1.8, 12.5, 10), new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xea580c, emissiveIntensity: 1.8 }));
+      lavaFlow.position.set(2.5, 7.5, 1.5); lavaFlow.rotation.x = 0.52; lavaFlow.rotation.z = -0.22;
+      const vPt = new THREE.PointLight(0xf97316, 2.2, 48); vPt.position.set(0, 16, -4);
+      g4.add(rock4, cone, lavaTop, lavaFlow, vPt);
+      scene.add(g4);
+
+      const g5 = new THREE.Group(); g5.position.set(-95, 0, -158);
+      const iceBase = createSmoothIslandBase(17, 3.2, 0xe0f2fe, 0.45); iceBase.position.y = 0.4;
+      g5.add(iceBase);
+      [[-5, -5, 11], [6, -6, 9], [0, -9, 13]].forEach(([ix, iz, ih]) => {
+        const berg = new THREE.Mesh(new THREE.ConeGeometry(3.8, ih, 7), new THREE.MeshStandardMaterial({ color: 0xbae6fd, roughness: 0.25, metalness: 0.1 }));
+        berg.position.set(ix, ih / 2 + 1.2, iz); berg.castShadow = true; g5.add(berg);
+      });
+      [[-7, 4], [7, 3], [2, 6]].forEach(([px, pz]) => {
+        const pine = new THREE.Mesh(new THREE.ConeGeometry(1.8, 5.5, 8), new THREE.MeshStandardMaterial({ color: 0x0f766e, roughness: 0.8 }));
+        pine.position.set(px, 4.5, pz); pine.castShadow = true; g5.add(pine);
+      });
+      scene.add(g5);
+
+      const g6 = new THREE.Group(); g6.position.set(96, 0, -162);
+      const marbleBase = createSmoothIslandBase(17, 3.0, 0xfef3c7, 0.5); marbleBase.position.y = 0.4;
+      g6.add(marbleBase);
+      const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, roughness: 0.25, metalness: 0.75 });
+      for (let i = 0; i < 6; i++) {
+        const ang = (i / 6) * Math.PI * 2;
+        const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.7, 0.85, 7.5, 12), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 }));
+        pillar.position.set(Math.cos(ang) * 9.5, 5.2, Math.sin(ang) * 9.5); pillar.castShadow = true; g6.add(pillar);
+      }
+      const ring = new THREE.Mesh(new THREE.TorusGeometry(4.5, 0.45, 14, 32), goldMat);
+      ring.position.set(0, 10, -2); g6.add(ring);
+      const celPt = new THREE.PointLight(0xfef08a, 2.2, 50); celPt.position.set(0, 10, -2); g6.add(celPt);
+      scene.add(g6);
+    }
+
+    function buildRealisticPlayer() {
+      playerGroup = new THREE.Group();
+      const pantsMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+      const jacketMat = new THREE.MeshStandardMaterial({ color: 0x0369a1, roughness: 0.7 });
+      const skinMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 });
+      const hatMat = new THREE.MeshStandardMaterial({ color: 0xd97706, roughness: 0.85 });
+
+      leftLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.25, 12), pantsMat);
+      leftLeg.position.set(-0.26, 0.62, 0); leftLeg.castShadow = true;
+      rightLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.18, 1.25, 12), pantsMat);
+      rightLeg.position.set(0.26, 0.62, 0); rightLeg.castShadow = true;
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 1.35, 16), jacketMat);
+      torso.position.y = 1.88; torso.castShadow = true;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 18, 16), skinMat);
+      head.position.y = 2.95; head.castShadow = true;
+      const hatBrim = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.82, 0.08, 20), hatMat); hatBrim.position.y = 3.22;
+      const hatCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.4, 0.48, 0.38, 18), hatMat); hatCrown.position.y = 3.42;
+
+      const leftArm = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 1.1, 10), jacketMat);
+      leftArm.position.set(-0.62, 1.9, 0); leftArm.rotation.z = 0.15; leftArm.castShadow = true;
+
+      rightArm = new THREE.Group(); rightArm.position.set(0.62, 2.35, 0);
+      const rArmMesh = new THREE.Mesh(new THREE.CylinderGeometry(0.15, 0.13, 1.1, 10), jacketMat);
+      rArmMesh.position.y = -0.45; rArmMesh.castShadow = true;
+
+      const rodCurve = new THREE.CatmullRomCurve3([new THREE.Vector3(0, -0.7, 0.1), new THREE.Vector3(0, 0.4, 1.5), new THREE.Vector3(0, 1.3, 3.2), new THREE.Vector3(0, 1.65, 4.6)]);
+      rodMesh = new THREE.Mesh(new THREE.TubeGeometry(rodCurve, 16, 0.045, 8, false), new THREE.MeshStandardMaterial({ color: 0xb45309, roughness: 0.35, metalness: 0.4 }));
+      rodMesh.castShadow = true;
+      rightArm.add(rArmMesh, rodMesh);
+
+      playerGroup.add(leftLeg, rightLeg, torso, head, hatBrim, hatCrown, leftArm, rightArm);
+      scene.add(playerGroup);
+    }
+
+    function buildRealisticBoat() {
+      boatGroup = new THREE.Group();
+      const hullMat = new THREE.MeshStandardMaterial({ color: 0x7c2d12, roughness: 0.35, metalness: 0.15 });
+      boatHullMesh = new THREE.Mesh(new THREE.CylinderGeometry(1.75, 1.2, 5.8, 18), hullMat);
+      boatHullMesh.rotation.x = Math.PI / 2; boatHullMesh.scale.set(1, 1, 0.52); boatHullMesh.position.y = 0.35; boatHullMesh.castShadow = true;
+      const bow = new THREE.Mesh(new THREE.ConeGeometry(1.75, 2.6, 18), hullMat);
+      bow.rotation.x = Math.PI / 2; bow.scale.set(1, 1, 0.52); bow.position.set(0, 0.35, 4.2);
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.18, 4.8), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, roughness: 0.5 }));
+      deck.position.set(0, 0.9, 0.2);
+      const windshield = new THREE.Mesh(new THREE.BoxGeometry(2.3, 0.85, 0.12), new THREE.MeshPhysicalMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.55, roughness: 0.1 }));
+      windshield.position.set(0, 1.4, 1.6); windshield.rotation.x = -0.35;
+      const motor = new THREE.Mesh(new THREE.BoxGeometry(0.7, 1.1, 0.7), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.4, metalness: 0.6 }));
+      motor.position.set(0, 0.7, -3.1);
+      boatGroup.add(boatHullMesh, bow, deck, windshield, motor);
+      boatGroup.visible = false;
+      scene.add(boatGroup);
+    }
+
+    function updateVisualGear() {
+      const rod = RODS.find(r => r.id === state.equippedRod) || RODS[0];
+      if (rodMesh) rodMesh.material.color.setHex(rod.color);
+      const boat = BOATS.find(b => b.id === state.equippedBoat) || BOATS[0];
+      if (boatHullMesh) boatHullMesh.material.color.setHex(boat.color);
+    }
+
+    function spawn3DBurst(pos, colorHex) {
+      const mat = new THREE.MeshStandardMaterial({ color: colorHex, emissive: colorHex, emissiveIntensity: 1.5 });
+      const geo = new THREE.SphereGeometry(0.28, 8, 8);
+      for (let i = 0; i < 30; i++) {
+        const m = new THREE.Mesh(geo, mat); m.position.copy(pos); scene.add(m);
+        burstParticles.push({ mesh: m, vx: (Math.random() - 0.5) * 15, vy: 7 + Math.random() * 12, vz: (Math.random() - 0.5) * 15, life: 1.25 });
+      }
+      lightBeamMesh.position.set(pos.x, 30, pos.z);
+      lightBeamMesh.material.color.setHex(colorHex);
+      lightBeamMesh.material.opacity = 0.75;
+      lightBeamMesh.visible = true;
+    }
+
+    function spawnWake(x, z) {
+      const m = new THREE.Mesh(new THREE.CircleGeometry(0.55, 10), new THREE.MeshBasicMaterial({ color: 0xe0f2fe, transparent: true, opacity: 0.55 }));
+      m.rotation.x = -Math.PI / 2;
+      m.position.set(x + (Math.random() - 0.5) * 1.4, 0.08, z + (Math.random() - 0.5) * 1.4);
+      scene.add(m);
+      wakeParticles.push({ mesh: m, life: 0.85 });
+    }
+
+    function triggerLightning() {
+      const ov = document.getElementById('lightningOverlay');
+      ov.style.opacity = '0.9';
+      setTimeout(() => { ov.style.opacity = '0'; }, 110);
+      setTimeout(() => { ov.style.opacity = '0.45'; }, 180);
+      setTimeout(() => { ov.style.opacity = '0'; }, 280);
+      playSfx('thunder');
+      camShakeTime = 0.25;
+    }
+
+    function applyWeather(idx, silent = false) {
+      currentWeatherIdx = idx % WEATHERS.length;
+      const w = WEATHERS[currentWeatherIdx];
+      skyUniforms.uZenith.value.setHex(w.zenith);
+      skyUniforms.uHorizon.value.setHex(w.horizon);
+      skyUniforms.uSunColor.value.setHex(w.sunColor);
+      skyUniforms.uAurora.value = w.aurora;
+      waterUniforms.uDeepColor.value.setHex(w.waterDeep);
+      waterUniforms.uShallowColor.value.setHex(w.waterShallow);
+      waterUniforms.uSunColor.value.setHex(w.sunColor);
+      scene.fog.color.setHex(w.fog);
+      dirLight.color.setHex(w.sunColor);
+      dirLight.intensity = w.lightInt;
+      rainPoints.visible = w.rain;
+
+      document.getElementById('weatherText').textContent = w.name;
+      document.getElementById('weatherDot').style.backgroundColor = w.dot;
+      updateWeatherSoundscape();
+      if (!silent) showToast(`Cuaca berubah: ${w.name}`);
+    }
+
+    /**************************************************************************
+     * 5. KONTROL GERAK
+     **************************************************************************/
+    let joyVec = { x: 0, y: 0 }, keys = {};
+    const joyBase = document.getElementById('joystickBase');
+    const joyKnob = document.getElementById('joystickKnob');
+    let joyPointerId = null;
+
+    joyBase.addEventListener('pointerdown', e => { e.stopPropagation(); joyPointerId = e.pointerId; joyBase.setPointerCapture(e.pointerId); updateJoystick(e); });
+    joyBase.addEventListener('pointermove', e => { if (e.pointerId !== joyPointerId) return; e.stopPropagation(); updateJoystick(e); });
+    const resetJoy = e => { if (e.pointerId !== joyPointerId) return; joyPointerId = null; joyVec = { x: 0, y: 0 }; joyKnob.style.transform = 'translate(0px, 0px)'; };
+    joyBase.addEventListener('pointerup', resetJoy); joyBase.addEventListener('pointercancel', resetJoy);
+
+    function updateJoystick(e) {
+      const r = joyBase.getBoundingClientRect();
+      let dx = e.clientX - (r.left + r.width / 2), dy = e.clientY - (r.top + r.height / 2);
+      const maxR = r.width / 2 - 20, dist = Math.hypot(dx, dy);
+      if (dist > maxR) { dx = (dx / dist) * maxR; dy = (dy / dist) * maxR; }
+      joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+      joyVec.x = dx / maxR; joyVec.y = dy / maxR;
+    }
+
+    const canvasEl = document.getElementById('canvas3d');
+    let dragCamId = null, lastDragX = 0, lastDragY = 0;
+
+    canvasEl.addEventListener('pointerdown', e => {
+      initAudio();
+      if (gamePhase === 'reeling') { reelState.holding = true; return; }
+      if (gamePhase === 'biting') { startReel(); return; }
+      dragCamId = e.pointerId; lastDragX = e.clientX; lastDragY = e.clientY;
+    });
+    window.addEventListener('pointermove', e => {
+      if (e.pointerId !== dragCamId) return;
+      camYaw -= (e.clientX - lastDragX) * 0.0065;
+      camPitch = Math.max(0.16, Math.min(1.1, camPitch + (e.clientY - lastDragY) * 0.005));
+      lastDragX = e.clientX; lastDragY = e.clientY;
+    });
+    window.addEventListener('pointerup', e => { if (e.pointerId === dragCamId) dragCamId = null; reelState.holding = false; });
+
+    function isTextInputTarget(el) {
+      return !!(el && el.closest && el.closest('input, textarea, select'));
+    }
+
+    function attachInputGuards(container) {
+      if (!container) return;
+      container.querySelectorAll('input, textarea, select').forEach(el => {
+        if (el.dataset.inputGuarded) return;
+        el.dataset.inputGuarded = '1';
+        ['touchstart', 'mousedown', 'pointerdown', 'keydown', 'paste'].forEach(evt => {
+          el.addEventListener(evt, e => e.stopPropagation());
+        });
+      });
+    }
+
+    function extractFirebaseDbUrl(raw) {
+      if (!raw) return '';
+      const cleaned = String(raw).trim();
+      const match = cleaned.match(/https?:\/\/[a-zA-Z0-9.-]+(?:firebasedatabase\.app|firebaseio\.com)(?:\/[^\s"'`,}]*)?/i);
+      if (match) return match[0].replace(/\/+$/, '');
+      return cleaned.replace(/^["'`]+|["'`,;\s]+$/g, '');
+    }
+
+    window.addEventListener('keydown', e => {
+      if (isTextInputTarget(e.target)) return;
+      keys[e.code] = true;
+      if (e.code === 'Space' && !e.repeat) { e.preventDefault(); handleCastDown(); }
+    });
+    window.addEventListener('keyup', e => {
+      if (isTextInputTarget(e.target)) return;
+      keys[e.code] = false;
+      if (e.code === 'Space') reelState.holding = false;
+    });
+
+    function getNearestIsland(x, z) {
+      let best = ISLANDS[0], bestD = Infinity;
+      for (const isl of ISLANDS) { const d = Math.hypot(x - isl.x, z - isl.z); if (d < bestD) { bestD = d; best = isl; } }
+      return { island: best, dist: bestD };
+    }
+
+    function teleportToIsland(islandId, silent = false) {
+      const isl = ISLANDS.find(i => i.id === islandId) || ISLANDS[0];
+      if (gamePhase !== 'idle') resetFishing();
+      inBoat = false; boatGroup.visible = false;
+      playerGroup.position.set(isl.x, 2.35, isl.z + 7);
+      state.currentIsland = isl.id;
+      saveState(); updateHUD(); checkQuestProgress('island', isl.id);
+      if (!silent) showToast(`Berpindah ke ${isl.name}`);
+    }
+
+    document.getElementById('btnBoat').addEventListener('click', () => {
+      if (gamePhase !== 'idle') resetFishing();
+      if (!inBoat) {
+        const isl = ISLANDS.find(i => i.id === state.currentIsland) || ISLANDS[0];
+        const ang = Math.atan2(playerGroup.position.z - isl.z, playerGroup.position.x - isl.x);
+        const bx = isl.x + Math.cos(ang) * (isl.radius + 6), bz = isl.z + Math.sin(ang) * (isl.radius + 6);
+        inBoat = true; boatGroup.visible = true;
+        boatGroup.position.set(bx, 0, bz); playerGroup.position.set(bx, 1.0, bz);
+        showToast('Berlayar! Arahkan joystick ke pulau lain.');
+      } else {
+        const near = getNearestIsland(boatGroup.position.x, boatGroup.position.z);
+        if (near.dist > near.island.radius + 16) return showToast('Dekati pulau untuk turun kapal.');
+        if (!state.unlockedIslands.includes(near.island.id)) return showToast(`${near.island.name} masih terkunci.`);
+        teleportToIsland(near.island.id);
+      }
+      updateHUD();
+    });
+
+    let wakeAccum = 0;
+    function updateMovement(dt, t) {
+      if (gamePhase !== 'idle') return;
+      let ix = joyVec.x, iy = joyVec.y;
+      if (keys['KeyW'] || keys['ArrowUp']) iy -= 1;
+      if (keys['KeyS'] || keys['ArrowDown']) iy += 1;
+      if (keys['KeyA'] || keys['ArrowLeft']) ix -= 1;
+      if (keys['KeyD'] || keys['ArrowRight']) ix += 1;
+
+      const mag = Math.hypot(ix, iy);
+      if (mag > 0.08) {
+        const nx = ix / Math.max(1, mag), ny = iy / Math.max(1, mag);
+        const moveX = Math.cos(camYaw) * nx + Math.sin(camYaw) * ny;
+        const moveZ = -Math.sin(camYaw) * nx + Math.cos(camYaw) * ny;
+
+        if (inBoat) {
+          const boat = BOATS.find(b => b.id === state.equippedBoat) || BOATS[0];
+          boatGroup.position.x = Math.max(-180, Math.min(180, boatGroup.position.x + moveX * boat.speed * dt));
+          boatGroup.position.z = Math.max(-230, Math.min(70, boatGroup.position.z + moveZ * boat.speed * dt));
+          const rot = Math.atan2(moveX, moveZ);
+          boatGroup.rotation.y = rot;
+          playerGroup.position.set(boatGroup.position.x, 1.0, boatGroup.position.z);
+          playerGroup.rotation.y = rot;
+          wakeAccum += dt;
+          if (wakeAccum > 0.08) { wakeAccum = 0; spawnWake(boatGroup.position.x - Math.sin(rot) * 3, boatGroup.position.z - Math.cos(rot) * 3); }
+          const near = getNearestIsland(boatGroup.position.x, boatGroup.position.z);
+          if (near.dist < near.island.radius + 18 && state.unlockedIslands.includes(near.island.id) && state.currentIsland !== near.island.id) {
+            state.currentIsland = near.island.id; checkQuestProgress('island', near.island.id); updateHUD();
+          }
+        } else {
+          const speed = 10.5;
+          const isl = ISLANDS.find(i => i.id === state.currentIsland) || ISLANDS[0];
+          const nextX = playerGroup.position.x + moveX * speed * dt, nextZ = playerGroup.position.z + moveZ * speed * dt;
+          const d = Math.hypot(nextX - isl.x, nextZ - isl.z);
+          const onDock = isl.id === 'fisherman' && Math.abs(nextX) < 2.0 && nextZ >= 10 && nextZ <= 22.0;
+          if (d <= isl.radius - 2.0 || onDock) {
+            playerGroup.position.x = nextX; playerGroup.position.z = nextZ;
+            playerGroup.position.y = onDock ? 1.65 : 2.35;
+          }
+          playerGroup.rotation.y = Math.atan2(moveX, moveZ);
+          leftLeg.rotation.x = Math.sin(t * 11) * 0.5; rightLeg.rotation.x = -Math.sin(t * 11) * 0.5;
+        }
+      } else { leftLeg.rotation.x *= 0.85; rightLeg.rotation.x *= 0.85; }
+
+      if (inBoat) {
+        boatGroup.position.y = Math.sin(t * 2.6) * 0.16;
+        boatGroup.rotation.z = Math.sin(t * 2.1) * 0.04;
+        playerGroup.position.y = 1.0 + boatGroup.position.y;
+      }
+    }
+
+    /**************************************************************************
+     * 6. LOGIKA MANCING & REEL MINIGAME
+     **************************************************************************/
+    let gamePhase = 'idle', pendingCatch = null, biteTimer = null, escapeTimer = null;
+    let reelState = { progress: 26, zoneWidth: 26, zonePos: 37, zoneVel: 0, fishPos: 50, fishTarget: 50, fishSpeed: 1.0, holding: false, lastTarget: 0 };
+
+    function getTotalStats() {
+      const rod = RODS.find(r => r.id === state.equippedRod) || RODS[0];
+      const bait = BAITS.find(b => b.id === state.equippedBait) || BAITS[0];
+      const boat = BOATS.find(b => b.id === state.equippedBoat) || BOATS[0];
+      const ench = state.rodEnchant ? ENCHANTS.find(e => e.id === state.rodEnchant) : null;
+      const w = WEATHERS[currentWeatherIdx];
+      const hasBait = bait.id !== 'none' && (state.baitCounts[bait.id] || 0) > 0;
+
+      const potLuck = state.buffs.pot_luck > 0 ? 2.0 : 1.0;
+      const potSpeed = state.buffs.pot_speed > 0 ? 2.0 : 1.0;
+      const potGiant = state.buffs.pot_giant > 0 ? 2.0 : 1.0;
+
+      return {
+        luck: (rod.luck + boat.luck + (hasBait ? bait.luck : 0) + (ench ? ench.luck : 0)) * w.luck * potLuck,
+        speed: (rod.speed + (ench ? ench.speed : 0)) * potSpeed,
+        control: rod.control,
+        valMult: ench ? ench.val : 1.0,
+        mutMult: w.mutMult + (ench ? ench.mut : 0),
+        bossMult: w.bossMult * (1 + (hasBait ? bait.boss : 0) + (ench ? ench.boss : 0)),
+        weightMult: (ench ? ench.wMult : 1.0) * potGiant
+      };
+    }
+
+    function rollCatch() {
+      const st = getTotalStats();
+      if (Math.random() < 0.045 * st.bossMult) {
+        const boss = BOSS_FISH[Math.floor(Math.random() * BOSS_FISH.length)];
+        const weight = +((boss.min + Math.random() * (boss.max - boss.min)) * st.weightMult).toFixed(1);
+        return { fish: boss, isBoss: true, weight, mutation: null, value: Math.round(boss.val * st.valMult), stones: boss.stones };
+      }
+
+      const pool = FISH_CATALOG.filter(f => f.island === state.currentIsland);
+      const weights = pool.map(f => RARITIES[f.rarity].weight * (f.rarity === 'Common' ? 1 : Math.pow(st.luck, 0.8)));
+      const sum = weights.reduce((a, b) => a + b, 0);
+      let rnd = Math.random() * sum, chosen = pool[0];
+      for (let i = 0; i < pool.length; i++) { rnd -= weights[i]; if (rnd <= 0) { chosen = pool[i]; break; } }
+
+      const rawW = chosen.min + Math.random() * (chosen.max - chosen.min);
+      const weight = +(rawW * st.weightMult).toFixed(2);
+      const wFactor = 0.85 + ((rawW - chosen.min) / Math.max(0.1, chosen.max - chosen.min)) * 0.65;
+      let mutation = null;
+      for (const m of MUTATIONS) { if (Math.random() < m.chance * st.mutMult) { mutation = m; break; } }
+
+      const value = Math.max(1, Math.round(chosen.val * wFactor * (st.weightMult > 1 ? 1.25 : 1) * (mutation ? mutation.mult : 1) * st.valMult));
+      const bonusStones = (chosen.rarity === 'Mythic' || chosen.rarity === 'Secret') ? 1 : 0;
+      return { fish: chosen, isBoss: false, weight, mutation, value, stones: bonusStones };
+    }
+
+    function castLine() {
+      if (gamePhase !== 'idle') return;
+      initAudio(); playSfx('splash');
+
+      if (state.equippedBait !== 'none') {
+        if ((state.baitCounts[state.equippedBait] || 0) > 0) {
+          state.baitCounts[state.equippedBait]--;
+          if (state.baitCounts[state.equippedBait] <= 0) state.equippedBait = 'none';
+          saveState(); updateHUD();
+        } else state.equippedBait = 'none';
+      }
+
+      const dirX = Math.sin(playerGroup.rotation.y), dirZ = Math.cos(playerGroup.rotation.y);
+      bobberMesh.position.set(playerGroup.position.x + dirX * 10.5, 0.1, playerGroup.position.z + dirZ * 10.5);
+      bobberMesh.visible = true; fishingLine.visible = true;
+      waterUniforms.uBobberPos.value.copy(bobberMesh.position);
+      waterUniforms.uBobberActive.value = 1.0;
+      rightArm.rotation.x = -0.55;
+
+      gamePhase = 'waiting'; updateCastBtnUI();
+      biteTimer = setTimeout(() => { if (gamePhase === 'waiting') triggerBite(); }, 1100 + Math.random() * 1800);
+    }
+
+    function triggerBite() {
+      gamePhase = 'biting'; pendingCatch = rollCatch();
+      if (pendingCatch.isBoss) {
+        playSfx('boss');
+        document.getElementById('bossBannerName').textContent = pendingCatch.fish.name;
+        document.getElementById('bossBanner').classList.remove('hidden');
+        camShakeTime = 0.55;
+      } else playSfx('bite');
+
+      document.getElementById('biteIndicator').classList.remove('hidden');
+      updateCastBtnUI();
+
+      if (state.autoFish) { setTimeout(() => { if (gamePhase === 'biting') startReel(); }, 320); return; }
+      escapeTimer = setTimeout(() => { if (gamePhase === 'biting') { playSfx('fail'); showToast('Ikan lolos sebelum ditarik.'); resetFishing(); } }, 1900);
+    }
+
+    function startReel() {
+      clearTimeout(escapeTimer);
+      document.getElementById('biteIndicator').classList.add('hidden');
+      const st = getTotalStats(), rInfo = RARITIES[pendingCatch.fish.rarity];
+      gamePhase = 'reeling';
+      reelState = { progress: 28, zoneWidth: st.control, zonePos: 50 - st.control / 2, zoneVel: 0, fishPos: 50, fishTarget: 25 + Math.random() * 50, fishSpeed: rInfo.diff, holding: false, lastTarget: performance.now() };
+      document.getElementById('reelZone').style.width = `${reelState.zoneWidth}%`;
+      document.getElementById('reelBox').classList.remove('hidden');
+      updateCastBtnUI();
+    }
+
+    function updateReel(dt, now) {
+      if (gamePhase !== 'reeling') return;
+      const st = getTotalStats();
+      if (state.autoFish) reelState.holding = reelState.fishPos > (reelState.zonePos + reelState.zoneWidth / 2) - 2;
+
+      reelState.zoneVel += (reelState.holding ? 190 : -170) * dt;
+      reelState.zoneVel *= 0.90;
+      reelState.zonePos += reelState.zoneVel * dt;
+      const maxL = 100 - reelState.zoneWidth;
+      if (reelState.zonePos < 0) { reelState.zonePos = 0; reelState.zoneVel = 0; }
+      if (reelState.zonePos > maxL) { reelState.zonePos = maxL; reelState.zoneVel = 0; }
+
+      const interval = Math.max(350, 1150 / reelState.fishSpeed);
+      if (now - reelState.lastTarget > interval) { reelState.fishTarget = 8 + Math.random() * 84; reelState.lastTarget = now; }
+      reelState.fishPos += (reelState.fishTarget - reelState.fishPos) * Math.min(1, dt * 2.1 * reelState.fishSpeed);
+
+      const inZone = reelState.fishPos >= reelState.zonePos && reelState.fishPos <= reelState.zonePos + reelState.zoneWidth;
+      reelState.progress += inZone ? dt * (27 * st.speed) : -dt * (14 * Math.min(1.4, reelState.fishSpeed * 0.7));
+      reelState.progress = Math.max(0, Math.min(100, reelState.progress));
+
+      document.getElementById('reelZone').style.left = `${reelState.zonePos}%`;
+      document.getElementById('reelFishMarker').style.left = `${reelState.fishPos}%`;
+      document.getElementById('reelProgress').style.width = `${reelState.progress}%`;
+      document.getElementById('reelPct').textContent = `${Math.round(reelState.progress)}%`;
+
+      if (reelState.progress >= 100) finishCatch();
+      else if (reelState.progress <= 0) { playSfx('fail'); showToast('Tali putus! Ikan lepas.'); resetFishing(); }
+    }
+
+    function finishCatch() {
+      const c = pendingCatch;
+      const isNew = !c.isBoss && !state.bestiary.includes(c.fish.id);
+      if (isNew) state.bestiary.push(c.fish.id);
+
+      state.inventory.unshift({
+        uid: Date.now() + Math.random(), fishId: c.fish.id, name: c.fish.name,
+        rarity: c.fish.rarity, isBoss: c.isBoss, weight: c.weight,
+        mutationId: c.mutation ? c.mutation.id : null, value: c.value
+      });
+
+      state.totalCatches = (state.totalCatches || 0) + 1;
+      if (c.stones > 0) state.stones += c.stones;
+      addXP(RARITIES[c.fish.rarity].xp);
+      checkQuestProgress('catch', 1);
+      if (['Rare', 'Epic', 'Legendary', 'Mythic', 'Secret', 'Boss'].includes(c.fish.rarity)) checkQuestProgress('rare', 1);
+      if (c.isBoss) checkQuestProgress('boss', 1);
+
+      if (c.value > (state.bestCatchVal || 0)) {
+        state.bestCatchVal = c.value;
+        state.bestCatchName = c.fish.name;
+      }
+
+      const isEpic = c.isBoss || c.fish.rarity === 'Mythic' || c.fish.rarity === 'Secret';
+      if (isEpic) {
+        playSfx('epic'); camShakeTime = 0.6; spawn3DBurst(bobberMesh.position, RARITIES[c.fish.rarity].hex);
+        if (mpConnected) {
+          sendChatMessage(`★ ${state.nickname} menangkap ${c.fish.name} [${c.fish.rarity}] (${c.weight} kg)!`, true);
+        }
+      } else playSfx('catch');
+
+      saveState(); updateHUD(); resetFishing();
+      if (!state.autoFish || isEpic) showCatchModal(c, isNew);
+      else showToast(`Tertangkap: ${c.fish.name} (+${c.value.toLocaleString('id-ID')} Koin)`);
+
+      if (state.autoFish) {
+        setTimeout(() => { if (state.autoFish && gamePhase === 'idle' && document.getElementById('catchModal').classList.contains('hidden')) castLine(); }, 850);
+      }
+    }
+
+    function resetFishing() {
+      clearTimeout(biteTimer); clearTimeout(escapeTimer);
+      gamePhase = 'idle'; pendingCatch = null; reelState.holding = false;
+      bobberMesh.visible = false; fishingLine.visible = false;
+      waterUniforms.uBobberActive.value = 0.0; rightArm.rotation.x = 0;
+      document.getElementById('biteIndicator').classList.add('hidden');
+      document.getElementById('bossBanner').classList.add('hidden');
+      document.getElementById('reelBox').classList.add('hidden');
+      updateCastBtnUI();
+    }
+
+    function handleCastDown(e) {
+      if (e) e.preventDefault();
+      if (gamePhase === 'idle') castLine();
+      else if (gamePhase === 'biting') startReel();
+      else if (gamePhase === 'reeling') reelState.holding = true;
+    }
+    document.getElementById('btnCast').addEventListener('pointerdown', handleCastDown);
+
+    function updateCastBtnUI() {
+      const btn = document.getElementById('btnCast'), txt = document.getElementById('btnCastText');
+      if (gamePhase === 'idle') {
+        btn.className = 'interactive btn-press w-24 h-24 rounded-full bg-gradient-to-b from-sky-400 to-blue-600 text-white font-display font-bold text-sm shadow-[0_10px_28px_rgba(14,165,233,0.45)] border-2 border-white/35 flex flex-col items-center justify-center gap-1';
+        txt.textContent = 'Lempar';
+      } else if (gamePhase === 'waiting') {
+        btn.className = 'interactive btn-press w-24 h-24 rounded-full bg-slate-800/85 backdrop-blur-md text-slate-300 font-display font-bold text-xs border-2 border-white/20 flex flex-col items-center justify-center gap-1';
+        txt.textContent = 'Menunggu';
+      } else if (gamePhase === 'biting') {
+        btn.className = 'interactive btn-press w-24 h-24 rounded-full bg-gradient-to-b from-rose-400 to-rose-600 text-white font-display font-bold text-sm shadow-[0_10px_30px_rgba(244,63,94,0.65)] border-2 border-white/60 flex flex-col items-center justify-center gap-1 animate-pulse';
+        txt.textContent = 'TARIK!';
+      } else if (gamePhase === 'reeling') {
+        btn.className = 'interactive btn-press w-24 h-24 rounded-full bg-gradient-to-b from-emerald-400 to-teal-600 text-slate-950 font-display font-bold text-sm shadow-[0_10px_30px_rgba(16,185,129,0.55)] border-2 border-white/60 flex flex-col items-center justify-center gap-1';
+        txt.textContent = 'TAHAN!';
+      }
+    }
+
+    /**************************************************************************
+     * 7. MODAL & MENU INTERAKTIF
+     **************************************************************************/
+    function checkQuestProgress(type, val) {
+      let changed = false;
+      state.quests.forEach(q => {
+        if (q.claimed) return;
+        const def = QUEST_POOL.find(d => d.id === q.id);
+        if (!def || def.type !== type) return;
+        if (type === 'island' && def.islandReq === val) { q.progress = def.target; changed = true; }
+        else if (type !== 'island') { q.progress = Math.min(def.target, q.progress + val); changed = true; }
+      });
+      if (changed) { saveState(); updateHUD(); }
+    }
+
+    let currentModal = null, subTab = 'rods';
+    function openModal(type) { currentModal = type; document.getElementById('mainModal').classList.remove('hidden'); renderModal(); }
+
+    function renderModal() {
+      const title = document.getElementById('modalTitle');
+      const subBar = document.getElementById('modalSubBar');
+      const body = document.getElementById('modalBody');
+      subBar.classList.add('hidden'); subBar.innerHTML = '';
+
+      if (currentModal === 'audio') {
+        title.textContent = 'Pengaturan Audio';
+        body.innerHTML = `
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <div><h3 class="font-display font-bold text-sm text-white">Musik Latar (BGM)</h3><p class="text-[11px] text-slate-400">Musik dinamis sesuai cuaca</p></div>
+              <button onclick="toggleAudio('bgm')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs ${state.bgmEnabled ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-slate-300'}">${state.bgmEnabled ? 'ON' : 'OFF'}</button>
+            </div>
+            <input type="range" min="0" max="1" step="0.05" value="${state.bgmVol}" oninput="setAudioVol('bgm', this.value)" class="w-full">
+          </div>
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-4">
+            <div class="flex items-center justify-between">
+              <div><h3 class="font-display font-bold text-sm text-white">Efek Suara & Cuaca (SFX)</h3><p class="text-[11px] text-slate-400">Ombak, hujan, petir, cipratan kail</p></div>
+              <button onclick="toggleAudio('sfx')" class="px-3.5 py-1.5 rounded-xl font-bold text-xs ${state.sfxEnabled ? 'bg-emerald-400 text-slate-950' : 'bg-white/10 text-slate-300'}">${state.sfxEnabled ? 'ON' : 'OFF'}</button>
+            </div>
+            <input type="range" min="0" max="1" step="0.05" value="${state.sfxVol}" oninput="setAudioVol('sfx', this.value)" class="w-full">
+          </div>
+        `;
+      } else if (currentModal === 'codes') {
+        title.textContent = 'Kode Redeem';
+        body.innerHTML = `
+          <div class="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
+            <p class="text-xs text-slate-300">Masukkan kode hadiah untuk mendapatkan Koin & Batu Enchant gratis!</p>
+            <div class="flex gap-2">
+              <input id="codeInput" type="text" placeholder="Contoh: FISHIT3D" class="flex-1 bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-sm text-white uppercase outline-none focus:border-sky-400">
+              <button onclick="redeemCode()" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 font-display font-bold text-xs">Klaim</button>
+            </div>
+            <p class="text-[11px] text-slate-400">Coba kode: <b class="text-sky-300">FISHIT3D</b>, <b class="text-sky-300">LUCKY2026</b>, <b class="text-sky-300">BOSSMODE</b></p>
+          </div>
+        `;
+      } else if (currentModal === 'inventory') {
+        title.textContent = 'Tas & Indeks Ikan';
+        subBar.classList.remove('hidden');
+        subBar.innerHTML = `
+          <button onclick="setSubTab('bag')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab !== 'index' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Tas (${state.inventory.length})</button>
+          <button onclick="setSubTab('index')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'index' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Indeks (${state.bestiary.length}/${FISH_CATALOG.length})</button>
+        `;
+        if (subTab !== 'index') {
+          const total = state.inventory.reduce((s, i) => s + i.value, 0);
+          body.innerHTML = `
+            <div class="flex items-center justify-between bg-white/5 p-3 rounded-2xl border border-white/10">
+              <span class="text-xs text-slate-300">Total: <b class="text-amber-300">${total.toLocaleString('id-ID')} Koin</b></span>
+              <button onclick="sellAllFish()" ${state.inventory.length ? '' : 'disabled'} class="px-3.5 py-1.5 rounded-xl bg-amber-400 text-slate-950 font-bold text-xs disabled:opacity-40">Jual Semua</button>
+            </div>
+            ${state.inventory.length === 0 ? '<p class="text-center text-xs text-slate-400 py-8">Tas masih kosong.</p>' :
+              state.inventory.map(item => {
+                const r = RARITIES[item.rarity];
+                const mut = item.mutationId ? MUTATIONS.find(m => m.id === item.mutationId) : null;
+                return `
+                  <div class="bg-white/5 border border-white/10 rounded-2xl p-3 flex items-center justify-between gap-2">
+                    <div class="min-w-0">
+                      <div class="flex items-center gap-1.5 flex-wrap">
+                        <span class="font-display font-bold text-sm text-white truncate">${item.name}</span>
+                        <span class="px-1.5 py-0.5 rounded text-[9px] font-bold ${r.bg}">${r.label}</span>
+                        ${mut ? `<span class="shimmer-bg px-1.5 py-0.5 rounded text-[9px] font-bold text-slate-950" style="${mut.style}">${mut.name}</span>` : ''}
+                      </div>
+                      <p class="text-[11px] text-slate-400 mt-0.5">${item.weight} kg • <span class="text-amber-300 font-semibold">${item.value.toLocaleString('id-ID')} Koin</span></p>
+                    </div>
+                    <button onclick="sellFish(${item.uid})" class="px-3 py-1.5 rounded-xl bg-amber-500/20 border border-amber-400/40 text-amber-200 font-semibold text-xs">Jual</button>
+                  </div>`;
+              }).join('')}
+          `;
+        } else {
+          body.innerHTML = `<div class="grid grid-cols-2 gap-2">${FISH_CATALOG.map(f => {
+            const found = state.bestiary.includes(f.id), r = RARITIES[f.rarity];
+            return `
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-2.5 text-center">
+                <p class="font-display font-bold text-xs ${found ? 'text-white' : 'text-slate-500'} truncate">${found ? f.name : '???'}</p>
+                <span class="inline-block mt-1 px-2 py-0.5 rounded-full text-[9px] font-bold ${found ? r.bg : 'bg-white/10 text-slate-400'}">${r.label}</span>
+              </div>`;
+          }).join('')}</div>`;
+        }
+      } else if (currentModal === 'shop') {
+        title.textContent = 'Toko Perlengkapan';
+        subBar.classList.remove('hidden');
+        if (!['rods', 'baits', 'boats', 'items'].includes(subTab)) subTab = 'rods';
+        subBar.innerHTML = `
+          <button onclick="setSubTab('rods')" class="shrink-0 px-3 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'rods' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Joran (12)</button>
+          <button onclick="setSubTab('baits')" class="shrink-0 px-3 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'baits' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Umpan (10)</button>
+          <button onclick="setSubTab('boats')" class="shrink-0 px-3 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'boats' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Kapal (6)</button>
+          <button onclick="setSubTab('items')" class="shrink-0 px-3 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'items' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Ramuan & Totem</button>
+        `;
+        if (subTab === 'rods') {
+          body.innerHTML = RODS.map(r => {
+            const own = state.ownedRods.includes(r.id), eq = state.equippedRod === r.id;
+            return `
+              <div class="bg-white/5 border ${eq ? 'border-emerald-400/60' : 'border-white/10'} rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-display font-bold text-sm text-white">${r.name}</h3>
+                  <p class="text-[11px] text-slate-400">${r.desc}</p>
+                  <p class="text-[10px] text-sky-300 mt-1">Luck ${r.luck}x • Speed ${r.speed}x • Max ${r.maxKg}kg</p>
+                </div>
+                ${eq ? '<span class="text-xs font-bold text-emerald-400">Aktif</span>' :
+                  own ? `<button onclick="equipItem('rod','${r.id}')" class="px-3 py-1.5 rounded-xl bg-sky-500 text-white font-semibold text-xs">Pakai</button>` :
+                  `<button onclick="buyItem('rod','${r.id}')" class="px-3 py-1.5 rounded-xl ${state.coins >= r.price ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'} font-bold text-xs">${r.price.toLocaleString('id-ID')}</button>`}
+              </div>`;
+          }).join('');
+        } else if (subTab === 'baits') {
+          body.innerHTML = BAITS.map(b => {
+            const cnt = b.id === 'none' ? '∞' : (state.baitCounts[b.id] || 0), eq = state.equippedBait === b.id;
+            return `
+              <div class="bg-white/5 border ${eq ? 'border-emerald-400/60' : 'border-white/10'} rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-display font-bold text-sm text-white">${b.name} <span class="text-[11px] text-slate-400">(${cnt})</span></h3>
+                  <p class="text-[11px] text-slate-400">${b.desc}</p>
+                </div>
+                <div class="flex flex-col gap-1 items-end">
+                  ${b.id !== 'none' ? `<button onclick="buyItem('bait','${b.id}')" class="px-2.5 py-1 rounded-xl ${state.coins >= b.price ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'} font-bold text-[11px]">+${b.pack} (${b.price.toLocaleString('id-ID')})</button>` : ''}
+                  ${eq ? '<span class="text-[11px] font-bold text-emerald-400">Aktif</span>' : `<button onclick="equipItem('bait','${b.id}')" class="px-2.5 py-1 rounded-xl bg-sky-500/20 text-sky-300 font-semibold text-[11px]">Pakai</button>`}
+                </div>
+              </div>`;
+          }).join('');
+        } else if (subTab === 'boats') {
+          body.innerHTML = BOATS.map(b => {
+            const own = state.ownedBoats.includes(b.id), eq = state.equippedBoat === b.id;
+            return `
+              <div class="bg-white/5 border ${eq ? 'border-emerald-400/60' : 'border-white/10'} rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div>
+                  <h3 class="font-display font-bold text-sm text-white">${b.name}</h3>
+                  <p class="text-[11px] text-slate-400">${b.desc}</p>
+                  <p class="text-[10px] text-amber-300 mt-1">Speed ${b.speed} knot • +${b.luck}x Luck</p>
+                </div>
+                ${eq ? '<span class="text-xs font-bold text-emerald-400">Aktif</span>' :
+                  own ? `<button onclick="equipItem('boat','${b.id}')" class="px-3 py-1.5 rounded-xl bg-sky-500 text-white font-semibold text-xs">Pakai</button>` :
+                  `<button onclick="buyItem('boat','${b.id}')" class="px-3 py-1.5 rounded-xl ${state.coins >= b.price ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'} font-bold text-xs">${b.price.toLocaleString('id-ID')}</button>`}
+              </div>`;
+          }).join('');
+        } else {
+          body.innerHTML = CONSUMABLES.map(c => `
+            <div class="bg-white/5 border border-white/10 rounded-2xl p-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display font-bold text-sm text-white">${c.name}</h3>
+                <p class="text-[11px] text-slate-400">${c.desc}</p>
+              </div>
+              <button onclick="buyConsumable('${c.id}')" class="px-3 py-1.5 rounded-xl ${state.coins >= c.price ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'} font-bold text-xs">${c.price.toLocaleString('id-ID')}</button>
+            </div>
+          `).join('');
+        }
+      } else if (currentModal === 'enchant') {
+        title.textContent = 'Altar Enchant (10 Jenis)';
+        const ench = state.rodEnchant ? ENCHANTS.find(e => e.id === state.rodEnchant) : null;
+        const r = ench ? RARITIES[ench.rarity] : null;
+        body.innerHTML = `
+          <div class="bg-white/5 border border-fuchsia-400/30 rounded-2xl p-4 text-center">
+            <p class="text-xs text-slate-400">Enchant Aktif di Joran:</p>
+            ${ench ? `<div class="mt-2 inline-block px-3 py-1 rounded-full font-display font-bold text-sm ${r.bg}">${ench.name}</div><p class="text-xs text-fuchsia-300 mt-1">${ench.desc}</p>`
+                   : `<p class="font-display font-semibold text-slate-500 mt-2">Belum ada Enchant</p>`}
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <button onclick="rollEnchant('stone')" class="btn-press py-3 rounded-2xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white font-display font-bold text-xs">
+              Roll (1 Batu)<br><span class="text-[10px] font-normal opacity-80">Tersedia: ${state.stones}</span>
+            </button>
+            <button onclick="rollEnchant('coin')" class="btn-press py-3 rounded-2xl bg-gradient-to-r from-amber-400 to-amber-500 text-slate-950 font-display font-bold text-xs">
+              Roll (600 Koin)<br><span class="text-[10px] font-normal">Acak Enchant</span>
+            </button>
+          </div>
+          <div class="space-y-1.5 pt-1">
+            ${ENCHANTS.map(e => `<div class="flex justify-between bg-white/5 px-3 py-2 rounded-xl text-xs"><span class="font-semibold text-white">${e.name}</span><span class="text-slate-300 text-[11px]">${e.desc}</span></div>`).join('')}
+          </div>
+        `;
+      } else if (currentModal === 'quests') {
+        title.textContent = 'Misi Nelayan';
+        body.innerHTML = state.quests.map(q => {
+          const def = QUEST_POOL.find(d => d.id === q.id);
+          const pct = Math.min(100, Math.round((q.progress / def.target) * 100));
+          const done = q.progress >= def.target;
+          return `
+            <div class="bg-white/5 border ${done && !q.claimed ? 'border-emerald-400/60' : 'border-white/10'} rounded-2xl p-3.5">
+              <div class="flex items-center justify-between">
+                <h3 class="font-display font-bold text-sm text-white">${def.title}</h3>
+                <span class="text-[11px] font-semibold text-amber-300">${def.rewardCoins} Koin + ${def.rewardStones} Batu</span>
+              </div>
+              <p class="text-xs text-slate-400 mt-0.5">${def.desc} (${q.progress}/${def.target})</p>
+              <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden mt-2.5"><div class="h-full bg-emerald-400" style="width:${pct}%"></div></div>
+              ${q.claimed ? '<p class="text-[11px] text-emerald-400 font-semibold mt-2">Hadiah sudah diklaim</p>' :
+                done ? `<button onclick="claimQuest('${q.id}')" class="mt-2.5 w-full py-2 rounded-xl bg-emerald-400 text-slate-950 font-bold text-xs">Klaim Hadiah</button>` : ''}
+            </div>`;
+        }).join('');
+      } else if (currentModal === 'map') {
+        title.textContent = 'Peta 6 Pulau 3D';
+        body.innerHTML = ISLANDS.map(isl => {
+          const unl = state.unlockedIslands.includes(isl.id), cur = state.currentIsland === isl.id;
+          return `
+            <div class="bg-white/5 border ${cur ? 'border-sky-400/60' : 'border-white/10'} rounded-2xl p-3 flex items-center justify-between gap-2">
+              <div>
+                <h3 class="font-display font-bold text-sm text-white">${isl.name}</h3>
+                <p class="text-[11px] text-slate-400">${isl.desc}</p>
+              </div>
+              ${cur ? '<span class="text-xs font-bold text-emerald-400">Aktif</span>' :
+                unl ? `<button onclick="tpIsland('${isl.id}')" class="px-3 py-1.5 rounded-xl bg-sky-500 text-white font-semibold text-xs">Teleport</button>` :
+                `<button onclick="unlockIsl('${isl.id}')" class="px-3 py-1.5 rounded-xl ${state.coins >= isl.price ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-400'} font-bold text-xs">Buka (${isl.price.toLocaleString('id-ID')})</button>`}
+            </div>`;
+        }).join('');
+      } else if (currentModal === 'mabar') {
+        title.textContent = 'Mabar — Server Publik & Private';
+        subBar.classList.remove('hidden');
+        if (!['connect', 'players', 'leaderboard'].includes(subTab)) subTab = 'connect';
+        const onlineList = Object.values(remotePlayersData);
+        const totalOnline = mpConnected ? onlineList.length + 1 : 0;
+        subBar.innerHTML = `
+          <button onclick="setSubTab('connect')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'connect' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300'}">Server</button>
+          <button onclick="setSubTab('players')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'players' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300'}">Pemain (${totalOnline}/${MAX_PLAYERS_PER_SERVER})</button>
+          <button onclick="setSubTab('leaderboard')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'leaderboard' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300'}">Peringkat</button>
+        `;
+
+        if (subTab === 'connect') {
+          const activeUrl = state.customDbUrl || FIREBASE_CONFIG.databaseURL || '';
+          const curIsPrivate = isPrivateServerId(state.serverId);
+          const curPrivateCode = getPrivateCodeFromId(state.serverId);
+          body.innerHTML = `
+            <div class="bg-white/5 border border-white/10 rounded-2xl p-3.5 space-y-2.5">
+              <div class="flex items-center justify-between gap-2">
+                <div class="min-w-0">
+                  <span class="text-[10px] uppercase tracking-wider text-slate-400 block">Status Koneksi</span>
+                  <span class="font-display font-bold text-xs text-white truncate block">${mpConnected ? escapeHtml(getServerDisplayName(state.serverId)) : 'Offline / Mode Solo'}</span>
+                </div>
+                <span class="shrink-0 px-2.5 py-0.5 rounded-full text-[11px] font-bold ${mpConnected ? 'bg-emerald-400/20 text-emerald-300' : 'bg-slate-700 text-slate-300'}">${mpConnected ? `${totalOnline}/${MAX_PLAYERS_PER_SERVER} Pemain` : 'Offline'}</span>
+              </div>
+
+              ${mpConnected && curIsPrivate ? `
+                <div class="bg-fuchsia-500/15 border border-fuchsia-400/40 rounded-xl p-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <p class="text-[10px] text-fuchsia-200 uppercase font-semibold">Kode Private Server Aktif</p>
+                    <p class="font-display font-extrabold text-base tracking-widest text-white">${escapeHtml(curPrivateCode)}</p>
+                  </div>
+                  <button type="button" onclick="copyPrivateCode('${escapeHtml(curPrivateCode)}')" class="btn-press px-3 py-1.5 rounded-xl bg-fuchsia-500 text-white font-display font-bold text-xs">Salin Kode</button>
+                </div>
+              ` : ''}
+
+              <div>
+                <label class="text-[11px] text-slate-400 block mb-1">Nickname Pemain</label>
+                <input id="mpNickInput" type="text" maxlength="16" value="${escapeHtml(state.nickname)}" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky-400">
+              </div>
+
+              <div>
+                <div class="flex items-center justify-between mb-1">
+                  <label class="text-[11px] text-slate-400">Pilih Server Publik (Maks ${MAX_PLAYERS_PER_SERVER}/Server)</label>
+                  <button type="button" onclick="refreshServerCounts(true)" class="btn-press text-[11px] font-semibold text-sky-300 hover:text-sky-200">↻ Refresh</button>
+                </div>
+                <div class="space-y-1.5">
+                  ${PUBLIC_SERVERS.map(s => {
+                    const cnt = typeof serverCounts[s.id] === 'number' ? serverCounts[s.id] : 0;
+                    const isFull = cnt >= MAX_PLAYERS_PER_SERVER && !(mpConnected && state.serverId === s.id);
+                    const isSel = state.serverId === s.id;
+                    return `
+                      <button type="button" onclick="selectServer('${s.id}')" class="w-full text-left px-3 py-2 rounded-xl border text-xs flex items-center justify-between gap-2 ${isSel ? 'bg-sky-500/20 border-sky-400 text-white' : 'bg-slate-900/60 border-white/10 text-slate-300'}">
+                        <div class="min-w-0">
+                          <p class="font-display font-bold truncate">${s.name}</p>
+                          <p class="text-[10px] text-slate-400 truncate">${s.desc}</p>
+                        </div>
+                        <div class="shrink-0 flex items-center gap-1.5">
+                          <span class="px-2 py-0.5 rounded-full text-[10px] font-bold ${isFull ? 'bg-rose-500/25 text-rose-300 border border-rose-400/40' : 'bg-emerald-500/15 text-emerald-300'}">${cnt}/${MAX_PLAYERS_PER_SERVER}${isFull ? ' Penuh' : ''}</span>
+                          ${isSel ? '<span class="text-sky-300 font-bold text-[10px]">✓</span>' : ''}
+                        </div>
+                      </button>
+                    `;
+                  }).join('')}
+                </div>
+              </div>
+
+              <div class="bg-slate-900/70 border border-fuchsia-400/30 rounded-2xl p-3 space-y-2">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="font-display font-bold text-xs text-fuchsia-200">Private Server (Mabar Teman)</p>
+                    <p class="text-[10px] text-slate-400">Main bareng teman pakai kode room (maks ${MAX_PLAYERS_PER_SERVER} orang)</p>
+                  </div>
+                </div>
+                <button type="button" onclick="createPrivateServer()" class="w-full btn-press py-2 rounded-xl bg-gradient-to-r from-fuchsia-600 to-purple-600 text-white font-display font-bold text-xs shadow">
+                  + Buat Private Server Baru
+                </button>
+                <div class="flex gap-1.5">
+                  <input id="privateCodeInput" type="text" maxlength="10" placeholder="Masukkan kode (cth: A7K9M2)" class="flex-1 min-w-0 bg-slate-950 border border-white/15 rounded-xl px-3 py-2 text-xs text-white uppercase tracking-wider outline-none focus:border-fuchsia-400">
+                  <button type="button" onclick="joinPrivateServer()" class="btn-press shrink-0 px-3.5 py-2 rounded-xl bg-sky-500 text-white font-display font-bold text-xs">Gabung</button>
+                </div>
+              </div>
+
+              <div>
+                <label class="text-[11px] text-slate-400 block mb-1">Firebase Realtime Database URL</label>
+                <div class="flex gap-1.5">
+                  <input id="mpDbUrlInput" type="text" placeholder="https://nama-proyek-default-rtdb.firebaseio.com" value="${escapeHtml(activeUrl)}" class="flex-1 min-w-0 bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400">
+                  <button type="button" onclick="pasteFirebaseUrl()" class="btn-press shrink-0 px-3 py-2 rounded-xl bg-sky-500/20 border border-sky-400/40 text-sky-300 font-display font-bold text-xs">Tempel</button>
+                </div>
+              </div>
+
+              <div class="flex gap-2 pt-1">
+                <button type="button" onclick="saveAndConnectMP()" class="flex-1 btn-press py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-display font-bold text-xs">${mpConnected ? 'Simpan & Hubungkan' : 'Hubungkan ke Server'}</button>
+                ${mpConnected ? `<button type="button" onclick="disconnectMultiplayer(true)" class="btn-press px-3.5 py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-300 font-bold text-xs">Putuskan</button>` : ''}
+              </div>
+            </div>
+          `;
+        } else if (subTab === 'players') {
+          if (!mpConnected) {
+            body.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Hubungkan ke server terlebih dahulu untuk melihat pemain online.</p>';
+          } else {
+            const allP = [{ id: myPlayerId, name: state.nickname + ' (Kamu)', level: state.level, island: state.currentIsland, inBoat }, ...onlineList];
+            body.innerHTML = allP.map(p => {
+              const isl = ISLANDS.find(i => i.id === p.island) || ISLANDS[0];
+              return `
+                <div class="bg-white/5 border border-white/10 rounded-2xl p-3 flex items-center justify-between">
+                  <div>
+                    <p class="font-display font-bold text-sm text-white">${escapeHtml(p.name || 'Pemancing')}</p>
+                    <p class="text-[11px] text-slate-400">Lv. ${p.level || 1} • ${isl.name} ${p.inBoat ? '• Di Kapal' : ''}</p>
+                  </div>
+                  <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]"></span>
+                </div>`;
+            }).join('');
+          }
+        } else {
+          if (!mpConnected) {
+            body.innerHTML = '<p class="text-center text-xs text-slate-400 py-8">Hubungkan ke server untuk melihat Leaderboard Server.</p>';
+          } else {
+            const board = [
+              { name: state.nickname + ' (Kamu)', coins: state.coins, bestName: state.bestCatchName, bestVal: state.bestCatchVal },
+              ...onlineList.map(p => ({ name: p.name || 'Pemancing', coins: p.coins || 0, bestName: p.bestCatchName || '-', bestVal: p.bestCatchVal || 0 }))
+            ].sort((a, b) => b.coins - a.coins);
+            body.innerHTML = board.map((b, idx) => `
+              <div class="bg-white/5 border ${idx === 0 ? 'border-amber-400/50' : 'border-white/10'} rounded-2xl p-3 flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5 min-w-0">
+                  <span class="w-6 h-6 rounded-full ${idx === 0 ? 'bg-amber-400 text-slate-950' : 'bg-white/10 text-slate-200'} font-display font-bold text-xs flex items-center justify-center shrink-0">${idx + 1}</span>
+                  <div class="min-w-0">
+                    <p class="font-display font-bold text-sm text-white truncate">${escapeHtml(b.name)}</p>
+                    <p class="text-[10px] text-slate-400 truncate">Terbaik: ${escapeHtml(b.bestName || '-')}</p>
+                  </div>
+                </div>
+                <span class="font-display font-bold text-xs text-amber-300 shrink-0">${(b.coins || 0).toLocaleString('id-ID')} Koin</span>
+              </div>
+            `).join('');
+          }
+        }
+      } else if (currentModal === 'account') {
+        title.textContent = currentAccount ? 'Profil Akun & Cloud Save' : 'Akun & Cloud Save';
+        if (currentAccount) {
+          const lastSavedText = currentAccount.lastSaved
+            ? new Date(currentAccount.lastSaved).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit', second: '2-digit' })
+            : 'Belum tersimpan';
+          body.innerHTML = `
+            <div class="bg-white/5 border border-sky-400/30 rounded-2xl p-4 space-y-3">
+              <div class="flex items-center justify-between">
+                <div>
+                  <p class="text-[11px] text-slate-400">Username Aktif</p>
+                  <h3 class="font-display font-bold text-lg text-white">${escapeHtml(currentAccount.username)}</h3>
+                </div>
+                <span class="px-2.5 py-1 rounded-full bg-emerald-400/20 text-emerald-300 text-[11px] font-bold">Cloud Aktif</span>
+              </div>
+              <div class="grid grid-cols-2 gap-2 pt-1">
+                <div class="bg-slate-900/70 border border-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-slate-400">Level</p>
+                  <p class="font-display font-bold text-sm text-sky-300">Lv. ${state.level}</p>
+                </div>
+                <div class="bg-slate-900/70 border border-white/10 rounded-xl p-2.5">
+                  <p class="text-[10px] text-slate-400">Total Tangkapan</p>
+                  <p class="font-display font-bold text-sm text-amber-300">${(state.totalCatches || 0).toLocaleString('id-ID')} Ikan</p>
+                </div>
+              </div>
+              <p class="text-[11px] text-slate-400">Cloud Save terakhir: <span class="text-emerald-300 font-semibold">${lastSavedText}</span></p>
+              <div class="flex flex-col gap-2 pt-1">
+                <button onclick="saveToCloudNow(false)" class="btn-press w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-display font-bold text-xs">Simpan ke Cloud Sekarang</button>
+                <button onclick="logoutAccount()" class="btn-press w-full py-2.5 rounded-xl bg-rose-500/20 border border-rose-400/40 text-rose-300 font-display font-bold text-xs">Keluar (Logout)</button>
+              </div>
+            </div>
+          `;
+        } else {
+          subBar.classList.remove('hidden');
+          if (!['login', 'register'].includes(subTab)) subTab = 'login';
+          subBar.innerHTML = `
+            <button onclick="setSubTab('login')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'login' ? 'bg-sky-500 text-white' : 'bg-white/5 text-slate-300'}">Masuk (Login)</button>
+            <button onclick="setSubTab('register')" class="flex-1 py-1.5 rounded-xl font-semibold text-xs ${subTab === 'register' ? 'bg-emerald-500 text-slate-950' : 'bg-white/5 text-slate-300'}">Daftar (Register)</button>
+          `;
+          if (subTab === 'login') {
+            body.innerHTML = `
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
+                <p class="text-xs text-slate-300">Masuk ke akunmu untuk memuat koin, joran, ikan, dan progres dari Cloud.</p>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Username</label>
+                  <input id="accLoginUser" type="text" maxlength="16" placeholder="Masukkan username" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky-400">
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Password</label>
+                  <input id="accLoginPass" type="password" maxlength="32" placeholder="Masukkan password" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-sky-400">
+                </div>
+                <button onclick="loginAccount()" class="btn-press w-full py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-blue-600 text-white font-display font-bold text-xs">Masuk ke Akun</button>
+                <button onclick="continueAsGuest()" class="btn-press w-full py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 font-semibold text-xs">Main sebagai Tamu (Guest)</button>
+              </div>
+            `;
+          } else {
+            body.innerHTML = `
+              <div class="bg-white/5 border border-white/10 rounded-2xl p-4 space-y-3">
+                <p class="text-xs text-slate-300">Buat akun baru untuk menyimpan progresmu (termasuk progres Tamu saat ini) ke Cloud.</p>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Username (3–16 huruf/angka/_)</label>
+                  <input id="accRegUser" type="text" maxlength="16" placeholder="Contoh: NelayanPro99" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400">
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Password (min. 4 karakter)</label>
+                  <input id="accRegPass" type="password" maxlength="32" placeholder="Buat password" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400">
+                </div>
+                <div>
+                  <label class="text-[11px] text-slate-400 block mb-1">Konfirmasi Password</label>
+                  <input id="accRegPass2" type="password" maxlength="32" placeholder="Ulangi password" class="w-full bg-slate-900 border border-white/15 rounded-xl px-3 py-2 text-xs text-white outline-none focus:border-emerald-400">
+                </div>
+                <button onclick="registerAccount()" class="btn-press w-full py-2.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 font-display font-bold text-xs">Daftar & Simpan Progres</button>
+                <button onclick="continueAsGuest()" class="btn-press w-full py-2 rounded-xl bg-white/5 border border-white/10 text-slate-300 font-semibold text-xs">Main sebagai Tamu (Guest)</button>
+              </div>
+            `;
+          }
+        }
+      }
+      attachInputGuards(body);
+    }
+
+    window.setSubTab = t => { subTab = t; renderModal(); };
+    window.toggleAudio = k => {
+      initAudio();
+      if (k === 'bgm') state.bgmEnabled = !state.bgmEnabled;
+      else state.sfxEnabled = !state.sfxEnabled;
+      syncAudioVolumes(); saveState(); renderModal();
+    };
+    window.setAudioVol = (k, v) => {
+      initAudio();
+      if (k === 'bgm') state.bgmVol = parseFloat(v);
+      else state.sfxVol = parseFloat(v);
+      syncAudioVolumes(); saveState();
+    };
+    window.redeemCode = () => {
+      const inp = document.getElementById('codeInput');
+      const code = (inp ? inp.value : '').trim().toUpperCase();
+      if (!REDEEM_CODES[code]) return showToast('Kode tidak valid!');
+      if (state.redeemedCodes.includes(code)) return showToast('Kode sudah pernah diklaim!');
+      const rw = REDEEM_CODES[code];
+      state.redeemedCodes.push(code);
+      state.coins += rw.coins; state.stones += rw.stones;
+      playSfx('epic'); saveState(); updateHUD();
+      showToast(`Berhasil! ${rw.desc}`);
+      if (inp) inp.value = '';
+    };
+    window.sellFish = uid => {
+      const idx = state.inventory.findIndex(i => i.uid === uid);
+      if (idx === -1) return;
+      state.coins += state.inventory[idx].value; state.inventory.splice(idx, 1);
+      playSfx('coin'); saveState(); updateHUD(); renderModal();
+    };
+    window.sellAllFish = () => {
+      if (!state.inventory.length) return;
+      const tot = state.inventory.reduce((s, i) => s + i.value, 0);
+      state.coins += tot; state.inventory = [];
+      playSfx('coin'); saveState(); updateHUD(); renderModal();
+      showToast(`Terjual semua (+${tot.toLocaleString('id-ID')} Koin)`);
+    };
+    window.buyItem = (cat, id) => {
+      if (cat === 'rod') {
+        const r = RODS.find(x => x.id === id);
+        if (state.coins < r.price) return showToast('Koin belum cukup.');
+        state.coins -= r.price; state.ownedRods.push(id); state.equippedRod = id;
+      } else if (cat === 'bait') {
+        const b = BAITS.find(x => x.id === id);
+        if (state.coins < b.price) return showToast('Koin belum cukup.');
+        state.coins -= b.price; state.baitCounts[id] = (state.baitCounts[id] || 0) + b.pack; state.equippedBait = id;
+      } else if (cat === 'boat') {
+        const b = BOATS.find(x => x.id === id);
+        if (state.coins < b.price) return showToast('Koin belum cukup.');
+        state.coins -= b.price; state.ownedBoats.push(id); state.equippedBoat = id;
+      }
+      playSfx('coin'); updateVisualGear(); saveState(); updateHUD(); renderModal();
+    };
+    window.buyConsumable = id => {
+      const c = CONSUMABLES.find(x => x.id === id);
+      if (!c || state.coins < c.price) return showToast('Koin belum cukup.');
+      state.coins -= c.price;
+      if (c.cat === 'potion') {
+        state.buffs[c.id] = (state.buffs[c.id] || 0) + c.dur;
+        playSfx('enchant'); showToast(`${c.name} aktif!`);
+      } else {
+        weatherTimer = 0;
+        applyWeather(c.weatherIdx);
+        broadcastWeatherToServer(c.weatherIdx, state.nickname);
+        playSfx('epic');
+        document.getElementById('mainModal').classList.add('hidden');
+      }
+      saveState(); updateHUD(); renderModal();
+    };
+    window.equipItem = (cat, id) => {
+      if (cat === 'rod') state.equippedRod = id;
+      else if (cat === 'bait') { if (id !== 'none' && (state.baitCounts[id] || 0) <= 0) return showToast('Stok umpan habis.'); state.equippedBait = id; }
+      else if (cat === 'boat') state.equippedBoat = id;
+      updateVisualGear(); saveState(); updateHUD(); renderModal();
+    };
+    window.rollEnchant = mode => {
+      if (mode === 'stone') { if (state.stones < 1) return showToast('Batu Enchant tidak cukup.'); state.stones -= 1; }
+      else { if (state.coins < 600) return showToast('Butuh 600 koin.'); state.coins -= 600; }
+      const picked = ENCHANTS[Math.floor(Math.random() * ENCHANTS.length)];
+      state.rodEnchant = picked.id;
+      playSfx('enchant'); saveState(); updateHUD(); renderModal();
+      showToast(`Enchant baru: ${picked.name}`);
+    };
+    window.claimQuest = id => {
+      const q = state.quests.find(x => x.id === id), def = QUEST_POOL.find(d => d.id === id);
+      if (!q || q.claimed || q.progress < def.target) return;
+      q.claimed = true; state.coins += def.rewardCoins; state.stones += def.rewardStones;
+      const nextDef = QUEST_POOL.find(d => !state.quests.some(sq => sq.id === d.id));
+      if (nextDef) state.quests[state.quests.indexOf(q)] = { id: nextDef.id, progress: 0, claimed: false };
+      playSfx('epic'); saveState(); updateHUD(); renderModal();
+      showToast(`Hadiah diklaim: +${def.rewardCoins} Koin & +${def.rewardStones} Batu`);
+    };
+    window.unlockIsl = id => {
+      const isl = ISLANDS.find(i => i.id === id);
+      if (state.coins < isl.price) return showToast('Koin belum cukup.');
+      state.coins -= isl.price; state.unlockedIslands.push(id);
+      playSfx('epic'); document.getElementById('mainModal').classList.add('hidden'); teleportToIsland(id);
+    };
+    window.tpIsland = id => { document.getElementById('mainModal').classList.add('hidden'); teleportToIsland(id); };
+
+    /**************************************************************************
+     * 8. HUD & UI EVENTS
+     **************************************************************************/
+    function updateHUD() {
+      document.getElementById('coinText').textContent = state.coins.toLocaleString('id-ID');
+      document.getElementById('stoneText').textContent = state.stones;
+      document.getElementById('levelText').textContent = `Lv. ${state.level}`;
+      const isl = ISLANDS.find(i => i.id === state.currentIsland) || ISLANDS[0];
+      document.getElementById('islandBadge').querySelector('span').textContent = isl.name;
+
+      const autoBtn = document.getElementById('btnAutoFish');
+      document.getElementById('autoFishLabel').textContent = state.autoFish ? 'Auto: ON' : 'Auto: OFF';
+      autoBtn.classList.toggle('bg-emerald-500/80', state.autoFish);
+      autoBtn.classList.toggle('text-slate-950', state.autoFish);
+
+      document.getElementById('btnBoatText').textContent = inBoat ? 'Turun Kapal' : 'Naik Kapal';
+
+      const rod = RODS.find(r => r.id === state.equippedRod) || RODS[0];
+      const ench = state.rodEnchant ? ENCHANTS.find(e => e.id === state.rodEnchant) : null;
+      document.getElementById('hudRodInfo').textContent = `${rod.name}${ench ? ` • ${ench.name}` : ''}`;
+
+      const invBadge = document.getElementById('invCountBadge');
+      invBadge.textContent = state.inventory.length > 99 ? '99+' : state.inventory.length;
+      invBadge.classList.toggle('hidden', state.inventory.length === 0);
+
+      const hasReadyQuest = state.quests.some(q => { const def = QUEST_POOL.find(d => d.id === q.id); return def && !q.claimed && q.progress >= def.target; });
+      document.getElementById('questReadyDot').classList.toggle('hidden', !hasReadyQuest);
+
+      const bEl = document.getElementById('activeBuffs');
+      let bHtml = '';
+      if (state.buffs.pot_luck > 0) bHtml += `<span class="glass px-2 py-0.5 rounded-full text-[10px] font-bold text-amber-300">2x Luck (${Math.ceil(state.buffs.pot_luck)}s)</span>`;
+      if (state.buffs.pot_speed > 0) bHtml += `<span class="glass px-2 py-0.5 rounded-full text-[10px] font-bold text-sky-300">2x Speed (${Math.ceil(state.buffs.pot_speed)}s)</span>`;
+      if (state.buffs.pot_giant > 0) bHtml += `<span class="glass px-2 py-0.5 rounded-full text-[10px] font-bold text-emerald-300">2x Giant (${Math.ceil(state.buffs.pot_giant)}s)</span>`;
+      bEl.innerHTML = bHtml;
+    }
+
+    function showCatchModal(c, isNew) {
+      const r = RARITIES[c.fish.rarity];
+      document.getElementById('catchGlow').style.backgroundColor = r.glow;
+      document.getElementById('catchBossTag').classList.toggle('hidden', !c.isBoss);
+      document.getElementById('catchNewTag').classList.toggle('hidden', !isNew);
+      const rTag = document.getElementById('catchRarityTag');
+      rTag.className = `px-3 py-0.5 rounded-full font-display font-bold text-xs uppercase ${r.bg}`;
+      rTag.textContent = r.label;
+      document.getElementById('catchTitle').textContent = c.fish.name;
+      document.getElementById('catchWeight').textContent = `${c.weight} kg`;
+      document.getElementById('catchValue').textContent = `${c.value.toLocaleString('id-ID')} Koin`;
+
+      const mWrap = document.getElementById('catchMutWrap');
+      if (c.mutation) {
+        mWrap.classList.remove('hidden');
+        const mTag = document.getElementById('catchMutTag');
+        mTag.setAttribute('style', c.mutation.style);
+        mTag.textContent = `${c.mutation.name} (${c.mutation.mult}x)`;
+      } else mWrap.classList.add('hidden');
+
+      const sTag = document.getElementById('catchBonusStone');
+      if (c.stones > 0) { sTag.textContent = `+${c.stones} Batu Enchant`; sTag.classList.remove('hidden'); }
+      else sTag.classList.add('hidden');
+      document.getElementById('catchModal').classList.remove('hidden');
+    }
+
+    let toastT = null;
+    function showToast(msg) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.classList.remove('opacity-0', '-translate-y-2'); el.classList.add('opacity-100', 'translate-y-0');
+      clearTimeout(toastT);
+      toastT = setTimeout(() => { el.classList.add('opacity-0', '-translate-y-2'); el.classList.remove('opacity-100', 'translate-y-0'); }, 2200);
+    }
+
+    document.querySelectorAll('[data-modal]').forEach(btn => {
+      btn.addEventListener('click', () => {
+        initAudio();
+        subTab = btn.dataset.modal === 'inventory' ? 'bag' : btn.dataset.modal === 'mabar' ? 'connect' : 'rods';
+        openModal(btn.dataset.modal);
+        if (btn.dataset.modal === 'mabar') refreshServerCounts(false);
+      });
+    });
+    document.getElementById('closeMainModal').addEventListener('click', () => document.getElementById('mainModal').classList.add('hidden'));
+    document.getElementById('closeCatchModal').addEventListener('click', () => {
+      document.getElementById('catchModal').classList.add('hidden');
+      if (state.autoFish && gamePhase === 'idle') castLine();
+    });
+    document.getElementById('btnAutoFish').addEventListener('click', () => {
+      initAudio(); state.autoFish = !state.autoFish; saveState(); updateHUD();
+      if (state.autoFish && gamePhase === 'idle') castLine();
+    });
+
+    window.addEventListener('resize', () => {
+      if (!renderer || !camera) return;
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    /**************************************************************************
+     * 8.5. MULTIPLAYER ENGINE (FIREBASE REALTIME DATABASE)
+     **************************************************************************/
+    let fbApp = null, fbDb = null, mpConnected = false;
+    let myPlayerId = 'p_' + Math.random().toString(36).slice(2, 10);
+    let playersRef = null, myPlayerRef = null, chatRef = null, weatherRef = null;
+    let remotePlayersData = {};
+    let remotePlayerMeshes = {};
+    let serverCounts = { server1: 0, server2: 0, server3: 0, server4: 0, server5: 0 };
+    let lastPresenceSync = 0;
+    let chatMinimized = false;
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, m => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[m]));
+    }
+
+    function ensureFirebaseDb(dbUrl) {
+      const url = dbUrl || state.customDbUrl || FIREBASE_CONFIG.databaseURL;
+      if (!url || !url.startsWith('http') || typeof firebase === 'undefined') return null;
+      const cfg = { ...FIREBASE_CONFIG, databaseURL: url };
+      if (!firebase.apps.length) fbApp = firebase.initializeApp(cfg);
+      else {
+        fbApp = firebase.apps[0];
+        if (fbApp.options.databaseURL !== url) {
+          fbApp = firebase.initializeApp(cfg, 'app_' + Date.now());
+        }
+      }
+      fbDb = fbApp.database();
+      return fbDb;
+    }
+
+    function countActivePlayers(playersObj, excludeSelf = false) {
+      if (!playersObj) return 0;
+      const now = Date.now();
+      let c = 0;
+      Object.keys(playersObj).forEach(k => {
+        if (excludeSelf && k === myPlayerId) return;
+        const p = playersObj[k];
+        if (p && (now - (p.ts || 0) < 30000)) c++;
+      });
+      return c;
+    }
+
+    async function refreshServerCounts(showNotice = false) {
+      const db = ensureFirebaseDb();
+      if (!db) return;
+      try {
+        await Promise.all(PUBLIC_SERVERS.map(async s => {
+          const snap = await db.ref(`fish_it_3d/servers/${s.id}/players`).once('value');
+          serverCounts[s.id] = countActivePlayers(snap.val(), false);
+        }));
+        if (currentModal === 'mabar' && subTab === 'connect') renderModal();
+        if (showNotice) showToast('Daftar pemain server diperbarui!');
+      } catch {}
+    }
+
+    function updateMPStatusUI() {
+      const dot = document.getElementById('mpStatusDot');
+      const txt = document.getElementById('mpStatusText');
+      const chatW = document.getElementById('chatWidget');
+      if (mpConnected) {
+        const count = Object.keys(remotePlayersData).length + 1;
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+        txt.textContent = `${getServerShortName(state.serverId)} • ${count}/${MAX_PLAYERS_PER_SERVER}`;
+        chatW.classList.remove('hidden');
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-slate-400';
+        txt.textContent = 'Offline / Solo';
+        chatW.classList.add('hidden');
+      }
+    }
+
+    function createNametagSprite(name, level) {
+      const c = document.createElement('canvas');
+      c.width = 320; c.height = 72;
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = 'rgba(15, 23, 42, 0.78)';
+      ctx.beginPath();
+      ctx.roundRect(10, 12, 300, 48, 20);
+      ctx.fill();
+      ctx.strokeStyle = 'rgba(56, 189, 248, 0.6)';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+      ctx.fillStyle = '#f8fafc';
+      ctx.font = 'bold 24px Outfit, sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(`${name} • Lv.${level || 1}`, 160, 37);
+
+      const tex = new THREE.CanvasTexture(c);
+      const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
+      const sp = new THREE.Sprite(mat);
+      sp.scale.set(4.6, 1.05, 1);
+      sp.position.y = 4.55;
+      return sp;
+    }
+
+    function createRemotePlayerMesh(data) {
+      const group = new THREE.Group();
+      const jacketColors = [0x0ea5e9, 0x10b981, 0xf59e0b, 0xec4899, 0x8b5cf6, 0xef4444];
+      const col = jacketColors[Math.abs((data.name || '').length * 7) % jacketColors.length];
+
+      const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.4, 1.35, 12), new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 }));
+      torso.position.y = 1.88; torso.castShadow = true;
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.42, 14, 12), new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 }));
+      head.position.y = 2.95; head.castShadow = true;
+      const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.36, 0.32, 1.25, 12), new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 }));
+      legs.position.y = 0.62;
+
+      const boat = new THREE.Mesh(new THREE.CylinderGeometry(1.6, 1.1, 5.2, 14), new THREE.MeshStandardMaterial({ color: data.boatColor || 0x0284c7, roughness: 0.4 }));
+      boat.rotation.x = Math.PI / 2; boat.scale.set(1, 1, 0.5); boat.position.y = -0.6;
+      boat.visible = !!data.inBoat;
+
+      const tag = createNametagSprite(data.name || 'Pemancing', data.level || 1);
+      group.add(torso, head, legs, boat, tag);
+
+      const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.28, 10, 10), new THREE.MeshStandardMaterial({ color: 0xef4444 }));
+      bobber.visible = false;
+      scene.add(bobber);
+
+      const lineGeo = new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]);
+      const line = new THREE.Line(lineGeo, new THREE.LineBasicMaterial({ color: 0xe2e8f0, transparent: true, opacity: 0.7 }));
+      line.visible = false;
+      scene.add(line);
+
+      group.position.set(data.x || 0, data.y || 2.35, data.z || 7);
+      scene.add(group);
+      return { group, boat, bobber, line, tag, labelKey: `${data.name}_${data.level}` };
+    }
+
+    function removeRemotePlayerMesh(id) {
+      const m = remotePlayerMeshes[id];
+      if (!m) return;
+      scene.remove(m.group);
+      scene.remove(m.bobber);
+      scene.remove(m.line);
+      delete remotePlayerMeshes[id];
+    }
+
+    function updateRemotePlayers(dt) {
+      if (!mpConnected) return;
+      const lerpF = Math.min(1, dt * 8);
+      for (const id of Object.keys(remotePlayersData)) {
+        const d = remotePlayersData[id];
+        if (!remotePlayerMeshes[id]) remotePlayerMeshes[id] = createRemotePlayerMesh(d);
+        const m = remotePlayerMeshes[id];
+
+        m.group.position.x += ((d.x || 0) - m.group.position.x) * lerpF;
+        m.group.position.y += ((d.y || 2.35) - m.group.position.y) * lerpF;
+        m.group.position.z += ((d.z || 7) - m.group.position.z) * lerpF;
+        m.group.rotation.y = d.ry || 0;
+        m.boat.visible = !!d.inBoat;
+
+        const newKey = `${d.name}_${d.level}`;
+        if (m.labelKey !== newKey) {
+          m.group.remove(m.tag);
+          m.tag = createNametagSprite(d.name || 'Pemancing', d.level || 1);
+          m.group.add(m.tag);
+          m.labelKey = newKey;
+        }
+
+        if (d.bobber && d.bobber.active) {
+          m.bobber.visible = true;
+          m.bobber.position.set(d.bobber.x || 0, 0.12, d.bobber.z || 0);
+          m.line.visible = true;
+          const lp = m.line.geometry.attributes.position;
+          lp.setXYZ(0, m.group.position.x, m.group.position.y + 2.5, m.group.position.z);
+          lp.setXYZ(1, m.bobber.position.x, m.bobber.position.y, m.bobber.position.z);
+          lp.needsUpdate = true;
+        } else {
+          m.bobber.visible = false;
+          m.line.visible = false;
+        }
+      }
+
+      for (const id of Object.keys(remotePlayerMeshes)) {
+        if (!remotePlayersData[id]) removeRemotePlayerMesh(id);
+      }
+    }
+
+    function syncMyPresence(now) {
+      if (!mpConnected || !myPlayerRef || !playerGroup) return;
+      if (now - lastPresenceSync < 260) return;
+      lastPresenceSync = now;
+      const boat = BOATS.find(b => b.id === state.equippedBoat) || BOATS[0];
+      myPlayerRef.set({
+        name: state.nickname || 'Pemancing',
+        level: state.level || 1,
+        island: state.currentIsland || 'fisherman',
+        inBoat: !!inBoat,
+        boatColor: boat.color,
+        x: +playerGroup.position.x.toFixed(2),
+        y: +playerGroup.position.y.toFixed(2),
+        z: +playerGroup.position.z.toFixed(2),
+        ry: +playerGroup.rotation.y.toFixed(2),
+        coins: state.coins || 0,
+        bestCatchName: state.bestCatchName || '-',
+        bestCatchVal: state.bestCatchVal || 0,
+        bobber: {
+          active: !!(bobberMesh && bobberMesh.visible),
+          x: bobberMesh ? +bobberMesh.position.x.toFixed(2) : 0,
+          z: bobberMesh ? +bobberMesh.position.z.toFixed(2) : 0
+        },
+        ts: Date.now()
+      }).catch(() => {});
+    }
+
+    function sendChatMessage(text, isSystem = false) {
+      if (!mpConnected || !chatRef) return;
+      const msg = String(text || '').trim().slice(0, 120);
+      if (!msg) return;
+      chatRef.push({
+        sender: isSystem ? 'Sistem' : (state.nickname || 'Pemancing'),
+        text: msg,
+        system: !!isSystem,
+        ts: Date.now()
+      }).catch(() => {});
+    }
+
+    function appendChatUI(m) {
+      const box = document.getElementById('chatMessages');
+      if (!box) return;
+      const p = document.createElement('p');
+      if (m.system) {
+        p.className = 'text-amber-300 font-semibold';
+        p.textContent = m.text;
+      } else {
+        p.className = 'text-slate-200 break-words';
+        p.innerHTML = `<span class="text-sky-300 font-bold">${escapeHtml(m.sender || 'Pemancing')}:</span> ${escapeHtml(m.text)}`;
+      }
+      box.appendChild(p);
+      while (box.children.length > 25) box.removeChild(box.firstChild);
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function broadcastWeatherToServer(idx, byName = '') {
+      if (!mpConnected || !weatherRef) return;
+      weatherRef.set({ idx, by: byName || '', ts: Date.now() }).catch(() => {});
+    }
+
+    function disconnectMultiplayer(showNotice = false) {
+      try {
+        if (playersRef) playersRef.off();
+        if (chatRef) chatRef.off();
+        if (weatherRef) weatherRef.off();
+        if (myPlayerRef) myPlayerRef.remove().catch(() => {});
+      } catch {}
+      playersRef = null;
+      myPlayerRef = null;
+      chatRef = null;
+      weatherRef = null;
+      mpConnected = false;
+      remotePlayersData = {};
+      Object.keys(remotePlayerMeshes).forEach(removeRemotePlayerMesh);
+      updateMPStatusUI();
+      if (showNotice) showToast('Terputus dari server (Mode Solo).');
+      if (currentModal === 'mabar') renderModal();
+    }
+    window.disconnectMultiplayer = disconnectMultiplayer;
+
+    async function connectMultiplayer(dbUrl, requestedServerId = null) {
+      if (!dbUrl || !dbUrl.startsWith('http')) {
+        disconnectMultiplayer(false);
+        return;
+      }
+      if (typeof firebase === 'undefined') return showToast('SDK Firebase gagal dimuat (cek internet).');
+
+      try {
+        disconnectMultiplayer(false);
+        const db = ensureFirebaseDb(dbUrl);
+        if (!db) return showToast('Gagal inisialisasi Firebase.');
+
+        let targetId = normalizeServerId(requestedServerId || state.serverId);
+
+        if (isPrivateServerId(targetId)) {
+          const snap = await db.ref(`fish_it_3d/servers/${targetId}/players`).once('value');
+          const activeCnt = countActivePlayers(snap.val(), true);
+          if (activeCnt >= MAX_PLAYERS_PER_SERVER) {
+            showToast(`Private Server ${getPrivateCodeFromId(targetId)} penuh (${MAX_PLAYERS_PER_SERVER}/${MAX_PLAYERS_PER_SERVER})!`);
+            updateMPStatusUI();
+            if (currentModal === 'mabar') renderModal();
+            return;
+          }
+        } else {
+          const snap = await db.ref(`fish_it_3d/servers/${targetId}/players`).once('value');
+          const activeCnt = countActivePlayers(snap.val(), true);
+          serverCounts[targetId] = activeCnt;
+
+          if (activeCnt >= MAX_PLAYERS_PER_SERVER) {
+            const origName = getServerDisplayName(targetId);
+            let foundId = null;
+            for (const s of PUBLIC_SERVERS) {
+              if (s.id === targetId) continue;
+              const sSnap = await db.ref(`fish_it_3d/servers/${s.id}/players`).once('value');
+              const sCnt = countActivePlayers(sSnap.val(), true);
+              serverCounts[s.id] = sCnt;
+              if (sCnt < MAX_PLAYERS_PER_SERVER) {
+                foundId = s.id;
+                break;
+              }
+            }
+            if (!foundId) {
+              showToast(`Semua server publik penuh (${MAX_PLAYERS_PER_SERVER}/${MAX_PLAYERS_PER_SERVER})! Buat Private Server atau main Offline.`);
+              updateMPStatusUI();
+              if (currentModal === 'mabar') renderModal();
+              return;
+            }
+            targetId = foundId;
+            showToast(`${origName} penuh (${MAX_PLAYERS_PER_SERVER}/${MAX_PLAYERS_PER_SERVER}), otomatis dipindahkan ke ${getServerDisplayName(targetId)}`);
+          }
+        }
+
+        state.serverId = targetId;
+        saveState();
+
+        const basePath = `fish_it_3d/servers/${state.serverId}`;
+        playersRef = db.ref(`${basePath}/players`);
+        myPlayerRef = playersRef.child(myPlayerId);
+        chatRef = db.ref(`${basePath}/chat`);
+        weatherRef = db.ref(`${basePath}/weather`);
+
+        myPlayerRef.onDisconnect().remove();
+        mpConnected = true;
+        syncMyPresence(performance.now() + 500);
+
+        document.getElementById('chatMessages').innerHTML = '';
+        playersRef.on('value', snap => {
+          const val = snap.val() || {};
+          const now = Date.now();
+          const next = {};
+          Object.keys(val).forEach(k => {
+            if (k !== myPlayerId && val[k] && (now - (val[k].ts || 0) < 30000)) next[k] = val[k];
+          });
+          remotePlayersData = next;
+          if (!isPrivateServerId(state.serverId)) {
+            serverCounts[state.serverId] = Object.keys(next).length + 1;
+          }
+          updateMPStatusUI();
+          if (currentModal === 'mabar') renderModal();
+        });
+
+        chatRef.limitToLast(15).on('child_added', snap => {
+          const m = snap.val();
+          if (m) appendChatUI(m);
+        });
+
+        weatherRef.on('value', snap => {
+          const w = snap.val();
+          if (w && typeof w.idx === 'number' && w.idx !== currentWeatherIdx) {
+            weatherTimer = 0;
+            applyWeather(w.idx, true);
+            if (w.by) showToast(`${w.by} mengubah cuaca menjadi ${WEATHERS[w.idx].name}`);
+          }
+        });
+
+        updateMPStatusUI();
+        showToast(`Terhubung ke ${getServerDisplayName(state.serverId)}!`);
+        sendChatMessage(`${state.nickname} bergabung ke server.`, true);
+        if (currentModal === 'mabar') renderModal();
+      } catch (err) {
+        console.error(err);
+        disconnectMultiplayer(false);
+        showToast('Gagal terhubung ke Firebase. Cek Database URL.');
+      }
+    }
+
+    function generateRoomCode() {
+      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      let code = '';
+      for (let i = 0; i < 6; i++) code += chars[Math.floor(Math.random() * chars.length)];
+      return code;
+    }
+
+    window.createPrivateServer = () => {
+      const nick = (document.getElementById('mpNickInput')?.value || '').trim();
+      if (nick) state.nickname = nick;
+      const rawUrl = (document.getElementById('mpDbUrlInput')?.value || '').trim();
+      const url = extractFirebaseDbUrl(rawUrl) || state.customDbUrl || FIREBASE_CONFIG.databaseURL;
+      if (!url) return showToast('Firebase Database URL belum diisi.');
+      state.customDbUrl = url;
+      const code = generateRoomCode();
+      saveState();
+      connectMultiplayer(url, `private_${code}`);
+    };
+
+    window.joinPrivateServer = () => {
+      const nick = (document.getElementById('mpNickInput')?.value || '').trim();
+      if (nick) state.nickname = nick;
+      const codeRaw = (document.getElementById('privateCodeInput')?.value || '').trim().toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (codeRaw.length < 4) return showToast('Masukkan kode Private Server yang valid (min. 4 karakter).');
+      const rawUrl = (document.getElementById('mpDbUrlInput')?.value || '').trim();
+      const url = extractFirebaseDbUrl(rawUrl) || state.customDbUrl || FIREBASE_CONFIG.databaseURL;
+      if (!url) return showToast('Firebase Database URL belum diisi.');
+      state.customDbUrl = url;
+      saveState();
+      connectMultiplayer(url, `private_${codeRaw}`);
+    };
+
+    window.copyPrivateCode = code => {
+      try {
+        const ta = document.createElement('textarea');
+        ta.value = code;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+        showToast(`Kode "${code}" disalin! Bagikan ke temanmu.`);
+      } catch {
+        showToast(`Kode Private Server: ${code}`);
+      }
+    };
+
+    window.selectServer = id => { state.serverId = id; saveState(); renderModal(); };
+    window.pasteFirebaseUrl = async () => {
+      const inp = document.getElementById('mpDbUrlInput');
+      if (!inp) return;
+      try {
+        if (navigator.clipboard && navigator.clipboard.readText) {
+          const clip = await navigator.clipboard.readText();
+          if (clip && clip.trim()) {
+            const parsed = extractFirebaseDbUrl(clip);
+            inp.value = parsed;
+            inp.focus();
+            showToast('URL Firebase berhasil ditempel!');
+            return;
+          }
+        }
+        inp.focus();
+        showToast('Tekan & tahan di kotak URL lalu pilih Tempel.');
+      } catch {
+        inp.focus();
+        showToast('Tekan & tahan di kotak URL lalu pilih Tempel.');
+      }
+    };
+    window.saveAndConnectMP = () => {
+      const nick = (document.getElementById('mpNickInput')?.value || '').trim();
+      const rawUrl = (document.getElementById('mpDbUrlInput')?.value || '').trim();
+      const url = extractFirebaseDbUrl(rawUrl);
+      const inp = document.getElementById('mpDbUrlInput');
+      if (inp && url !== rawUrl) inp.value = url;
+      if (nick) state.nickname = nick;
+      state.customDbUrl = url;
+      saveState();
+      if (!url) { disconnectMultiplayer(true); return; }
+      connectMultiplayer(url);
+    };
+
+    document.getElementById('btnToggleChat').addEventListener('click', () => {
+      chatMinimized = !chatMinimized;
+      document.getElementById('chatPanel').classList.toggle('hidden', chatMinimized);
+      document.getElementById('chatToggleText').textContent = chatMinimized ? 'Buka Chat' : 'Chat Publik';
+    });
+
+    document.getElementById('chatForm').addEventListener('submit', e => {
+      e.preventDefault();
+      const inp = document.getElementById('chatInput');
+      if (!inp.value.trim()) return;
+      sendChatMessage(inp.value, false);
+      inp.value = '';
+    });
+
+    /**************************************************************************
+     * 8.8. SISTEM AKUN & CLOUD SAVE
+     **************************************************************************/
+    let currentAccount = null;
+    let cloudSaveTimer = null;
+
+    async function hashPassword(pw) {
+      try {
+        if (window.crypto && window.crypto.subtle) {
+          const buf = await window.crypto.subtle.digest('SHA-256', new TextEncoder().encode('fishit3d_' + pw));
+          return Array.from(new Uint8Array(buf)).map(b => b.toString(16).padStart(2, '0')).join('');
+        }
+      } catch {}
+      let h = 2166136261;
+      for (let i = 0; i < pw.length; i++) {
+        h ^= pw.charCodeAt(i);
+        h = Math.imul(h, 16777619);
+      }
+      return 'fb_' + (h >>> 0).toString(16);
+    }
+
+    function updateAccountHUD() {
+      const lbl = document.getElementById('hudAccountLabel');
+      const badge = document.getElementById('cloudSaveBadge');
+      if (currentAccount) {
+        if (lbl) lbl.textContent = currentAccount.username;
+        if (badge) { badge.classList.remove('hidden'); badge.classList.add('flex'); }
+      } else {
+        if (lbl) lbl.textContent = 'Akun';
+        if (badge) { badge.classList.add('hidden'); badge.classList.remove('flex'); }
+      }
+    }
+
+    function scheduleCloudSave() {
+      if (!currentAccount) return;
+      clearTimeout(cloudSaveTimer);
+      cloudSaveTimer = setTimeout(() => { saveToCloudNow(true); }, 2000);
+    }
+
+    async function saveToCloudNow(silent = false) {
+      if (!currentAccount) {
+        if (!silent) showToast('Login terlebih dahulu untuk menyimpan ke Cloud.');
+        return;
+      }
+      const db = ensureFirebaseDb();
+      if (!db) {
+        if (!silent) showToast('Gagal terhubung ke Firebase.');
+        return;
+      }
+      try {
+        const now = Date.now();
+        await db.ref(`fish_it_3d/accounts/${currentAccount.key}/saveData`).set(state);
+        await db.ref(`fish_it_3d/accounts/${currentAccount.key}/lastSaved`).set(now);
+        currentAccount.lastSaved = now;
+        updateAccountHUD();
+        if (!silent) {
+          showToast('Progres berhasil disimpan ke Cloud!');
+          if (currentModal === 'account') renderModal();
+        }
+      } catch {
+        if (!silent) showToast('Gagal menyimpan ke Cloud.');
+      }
+    }
+    window.saveToCloudNow = saveToCloudNow;
+
+    async function registerAccount() {
+      const rawUser = (document.getElementById('accRegUser')?.value || '').trim();
+      const pass = (document.getElementById('accRegPass')?.value || '');
+      const pass2 = (document.getElementById('accRegPass2')?.value || '');
+      if (!/^[a-zA-Z0-9_]{3,16}$/.test(rawUser)) return showToast('Username harus 3–16 karakter (huruf, angka, atau _).');
+      if (pass.length < 4) return showToast('Password minimal 4 karakter.');
+      if (pass !== pass2) return showToast('Konfirmasi password tidak cocok.');
+
+      const db = ensureFirebaseDb();
+      if (!db) return showToast('Firebase tidak tersedia.');
+
+      const key = rawUser.toLowerCase();
+      try {
+        const ref = db.ref(`fish_it_3d/accounts/${key}`);
+        const snap = await ref.once('value');
+        if (snap.exists()) return showToast('Username sudah terdaftar, coba nama lain.');
+
+        const passHash = await hashPassword(pass);
+        const now = Date.now();
+        state.nickname = rawUser;
+        await ref.set({ username: rawUser, passHash, createdAt: now, lastSaved: now, saveData: state });
+
+        currentAccount = { key, username: rawUser, passHash, lastSaved: now };
+        localStorage.setItem(ACCOUNT_SESSION_KEY, JSON.stringify({ key, username: rawUser, passHash }));
+        saveState();
+        updateAccountHUD();
+        updateHUD();
+        showToast(`Akun ${rawUser} berhasil dibuat!`);
+        renderModal();
+      } catch {
+        showToast('Gagal mendaftar akun. Cek koneksi internet.');
+      }
+    }
+    window.registerAccount = registerAccount;
+
+    async function loginAccount() {
+      const rawUser = (document.getElementById('accLoginUser')?.value || '').trim();
+      const pass = (document.getElementById('accLoginPass')?.value || '');
+      if (!rawUser || !pass) return showToast('Isi username dan password.');
+
+      const db = ensureFirebaseDb();
+      if (!db) return showToast('Firebase tidak tersedia.');
+
+      const key = rawUser.toLowerCase();
+      try {
+        const snap = await db.ref(`fish_it_3d/accounts/${key}`).once('value');
+        if (!snap.exists()) return showToast('Akun tidak ditemukan.');
+        const acc = snap.val();
+        const passHash = await hashPassword(pass);
+        if (acc.passHash !== passHash) return showToast('Password salah.');
+
+        if (acc.saveData) {
+          state = {
+            ...structuredClone(defaultState),
+            ...acc.saveData,
+            serverId: normalizeServerId(acc.saveData.serverId || state.serverId),
+            baitCounts: { ...defaultState.baitCounts, ...(acc.saveData.baitCounts || {}) },
+            buffs: { ...defaultState.buffs, ...(acc.saveData.buffs || {}) }
+          };
+        }
+        state.nickname = acc.username || rawUser;
+        currentAccount = { key, username: state.nickname, passHash, lastSaved: acc.lastSaved || Date.now() };
+        localStorage.setItem(ACCOUNT_SESSION_KEY, JSON.stringify({ key, username: state.nickname, passHash }));
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+
+        updateVisualGear();
+        teleportToIsland(state.currentIsland, true);
+        updateHUD();
+        updateAccountHUD();
+        showToast(`Selamat datang kembali, ${state.nickname}!`);
+        renderModal();
+      } catch {
+        showToast('Gagal login. Cek koneksi internet.');
+      }
+    }
+    window.loginAccount = loginAccount;
+
+    function logoutAccount() {
+      currentAccount = null;
+      clearTimeout(cloudSaveTimer);
+      localStorage.removeItem(ACCOUNT_SESSION_KEY);
+      updateAccountHUD();
+      showToast('Berhasil keluar dari akun.');
+      renderModal();
+    }
+    window.logoutAccount = logoutAccount;
+
+    function continueAsGuest() {
+      document.getElementById('mainModal').classList.add('hidden');
+      showToast('Bermain dalam Mode Tamu.');
+    }
+    window.continueAsGuest = continueAsGuest;
+
+    async function initAccountSystem() {
+      updateAccountHUD();
+      try {
+        const raw = localStorage.getItem(ACCOUNT_SESSION_KEY);
+        if (!raw) return;
+        const sess = JSON.parse(raw);
+        if (!sess || !sess.key || !sess.passHash) return;
+        const db = ensureFirebaseDb();
+        if (!db) return;
+        const snap = await db.ref(`fish_it_3d/accounts/${sess.key}`).once('value');
+        if (!snap.exists()) return;
+        const acc = snap.val();
+        if (acc.passHash !== sess.passHash) return;
+
+        if (acc.saveData) {
+          state = {
+            ...structuredClone(defaultState),
+            ...acc.saveData,
+            serverId: normalizeServerId(acc.saveData.serverId || state.serverId),
+            baitCounts: { ...defaultState.baitCounts, ...(acc.saveData.baitCounts || {}) },
+            buffs: { ...defaultState.buffs, ...(acc.saveData.buffs || {}) }
+          };
+        }
+        state.nickname = acc.username || sess.username;
+        currentAccount = { key: sess.key, username: state.nickname, passHash: sess.passHash, lastSaved: acc.lastSaved || Date.now() };
+        try { localStorage.setItem(SAVE_KEY, JSON.stringify(state)); } catch {}
+        updateVisualGear();
+        updateHUD();
+        updateAccountHUD();
+      } catch {}
+    }
+
+    /**************************************************************************
+     * 9. MAIN ANIMATION LOOP
+     **************************************************************************/
+    let lastTime = 0, buffTick = 0;
+
+    function animate(now) {
+      requestAnimationFrame(animate);
+      const dt = Math.min(0.05, (now - lastTime) / 1000 || 0.016);
+      lastTime = now;
+      const t = now / 1000;
+
+      skyUniforms.uTime.value = t;
+      waterUniforms.uTime.value = t;
+
+      updateMovement(dt, t);
+      updateReel(dt, now);
+      updateRemotePlayers(dt);
+      syncMyPresence(now);
+
+      buffTick += dt;
+      if (buffTick >= 1) {
+        buffTick = 0;
+        let bChanged = false;
+        ['pot_luck', 'pot_speed', 'pot_giant'].forEach(k => {
+          if (state.buffs[k] > 0) { state.buffs[k] = Math.max(0, state.buffs[k] - 1); bChanged = true; }
+        });
+        if (bChanged) updateHUD();
+      }
+
+      dirLight.position.set(playerGroup.position.x + 55, 80, playerGroup.position.z + 40);
+      dirLight.target.position.copy(playerGroup.position);
+
+      clouds3D.forEach(c => { c.mesh.position.x += c.speed * dt; if (c.mesh.position.x > 160) c.mesh.position.x = -160; });
+
+      if (rainPoints.visible) {
+        const rp = rainPoints.geometry.attributes.position;
+        for (let i = 0; i < rp.count; i++) { let y = rp.getY(i) - 34 * dt; if (y < 0) y = 36; rp.setY(i, y); }
+        rp.needsUpdate = true;
+        rainPoints.position.set(playerGroup.position.x, 0, playerGroup.position.z);
+      }
+
+      const sp = snowPoints.geometry.attributes.position;
+      for (let i = 0; i < sp.count; i++) { let y = sp.getY(i) - 3.2 * dt; if (y < 0) y = 26; sp.setY(i, y); }
+      sp.needsUpdate = true;
+
+      const ep = emberPoints.geometry.attributes.position;
+      for (let i = 0; i < ep.count; i++) { let y = ep.getY(i) + 2.8 * dt; if (y > 24) y = 2; ep.setY(i, y); }
+      ep.needsUpdate = true;
+
+      if (WEATHERS[currentWeatherIdx].storm) {
+        thunderTimer -= dt;
+        if (thunderTimer <= 0) {
+          thunderTimer = 6 + Math.random() * 9;
+          triggerLightning();
+        }
+      }
+
+      if (bobberMesh.visible) {
+        bobberMesh.position.y = gamePhase === 'biting' ? -0.22 + Math.sin(t * 28) * 0.35 : 0.08 + Math.sin(t * 3.0) * 0.14;
+        const rodTip = new THREE.Vector3(0, 1.65, 4.6); rightArm.localToWorld(rodTip);
+        const mid = new THREE.Vector3().lerpVectors(rodTip, bobberMesh.position, 0.5);
+        mid.y -= (gamePhase === 'reeling') ? 0.1 : 1.1;
+        const lp = fishingLine.geometry.attributes.position;
+        lp.setXYZ(0, rodTip.x, rodTip.y, rodTip.z); lp.setXYZ(1, mid.x, mid.y, mid.z); lp.setXYZ(2, bobberMesh.position.x, bobberMesh.position.y, bobberMesh.position.z);
+        lp.needsUpdate = true;
+      }
+
+      for (let i = wakeParticles.length - 1; i >= 0; i--) {
+        const w = wakeParticles[i]; w.life -= dt; w.mesh.scale.addScalar(dt * 2.2); w.mesh.material.opacity = Math.max(0, w.life * 0.55);
+        if (w.life <= 0) { scene.remove(w.mesh); wakeParticles.splice(i, 1); }
+      }
+      for (let i = burstParticles.length - 1; i >= 0; i--) {
+        const p = burstParticles[i]; p.mesh.position.x += p.vx * dt; p.mesh.position.y += p.vy * dt; p.mesh.position.z += p.vz * dt;
+        p.vy -= 22 * dt; p.life -= dt; p.mesh.scale.setScalar(Math.max(0.01, p.life));
+        if (p.life <= 0) { scene.remove(p.mesh); burstParticles.splice(i, 1); }
+      }
+      if (lightBeamMesh.visible) { lightBeamMesh.material.opacity -= dt * 0.5; if (lightBeamMesh.material.opacity <= 0) lightBeamMesh.visible = false; }
+
+      weatherTimer += dt;
+      if (weatherTimer > 85) {
+        weatherTimer = 0;
+        const nextW = (currentWeatherIdx + 1) % WEATHERS.length;
+        applyWeather(nextW);
+        broadcastWeatherToServer(nextW);
+      }
+
+      const target = playerGroup.position;
+      let cx = target.x + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+      let cy = target.y + 3.2 + Math.sin(camPitch) * camDist;
+      let cz = target.z + Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+      if (camShakeTime > 0) { camShakeTime -= dt; cx += (Math.random() - 0.5) * 0.7; cy += (Math.random() - 0.5) * 0.7; }
+
+      camera.position.lerp(new THREE.Vector3(cx, cy, cz), 0.14);
+      camera.lookAt(target.x, target.y + 2.0, target.z);
+      renderer.render(scene, camera);
+    }
+
+    window.onload = function () {
+      init3D();
+      updateVisualGear();
+      updateHUD();
+      updateCastBtnUI();
+      updateMPStatusUI();
+      attachInputGuards(document.getElementById('chatWidget'));
+      const initUrl = state.customDbUrl || FIREBASE_CONFIG.databaseURL;
+      if (initUrl) connectMultiplayer(initUrl);
+      initAccountSystem();
+      lastTime = performance.now();
+      requestAnimationFrame(animate);
+    };
+  </script>
+</body>
+</html>
